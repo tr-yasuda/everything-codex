@@ -1,0 +1,7 @@
+interface:
+  display_name: "verify-ux"
+  short_description: "実画面と操作で設計思想・認知負荷・操作性・視覚的な品質を検証する"
+  default_prompt: "$verify-ux を使い、対象の Web UI を利用目的から検証してください。コードは変更せず、実画面と操作の観察に基づく問題、修正方針、未確認の範囲を報告してください。"
+
+policy:
+  allow_implicit_invocation: true
