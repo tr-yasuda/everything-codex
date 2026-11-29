@@ -19,6 +19,7 @@ pnpm eval:skills list
 
 評価用ライブラリの版は `eval/package.json` と `eval/pnpm-lock.yaml` で固定しています。
 対象は Promptfoo、Claude Agent SDK、ブラウザー操作用ライブラリです。
+実行には Git が必要です。PR の再現器で `--jq` を使う場合は、jq も導入してください。
 Codex と Claude Code は、利用者が導入した CLI と既存のログインを使います。
 CLI の版は実行記録に残し、異なる版の結果は変更前後の比較に使いません。
 認証ファイルをコピーしたり、認証情報を設定ファイルへ保存したりしません。
@@ -49,6 +50,9 @@ pnpm eval:skills run --agent codex --model gpt-6.1-sol --skill check-twice
 各回・各条件には新しい作業場所を用意し、前の実行で変わったファイルを再利用しません。
 Skill あり側には、対象 Skill と同梱資料だけをコピーします。
 自動起動の精度や、複数 Skill の組み合わせは評価しません。
+各 Skill に1課題を用意しています。
+`align` は最初の認識合わせ、`update-deps` は更新対象が不明なときの確認が対象です。
+各 Skill の手順全体を網羅するものではありません。
 
 Claude Code ではエージェントとモデルを指定します。
 
@@ -80,7 +84,7 @@ PR はローカルの再現器を使い、実在する GitHub への投稿や更
 | ファイル | 内容 |
 | --- | --- |
 | `manifest.json` | 課題、判定基準、入力と Skill のハッシュ、CLI の版、モデル |
-| `summary.json` | 各課題・条件の合否、トークン数、処理時間、実行エラー |
+| `summary.json` | 各課題・条件の合否、回答生成のトークン数、処理時間、実行エラー |
 | 各課題の `results.html` | Promptfoo の回答・採点の比較画面 |
 | 各課題の `results.json` | 回答、採点理由、実行履歴 |
 

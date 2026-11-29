@@ -172,7 +172,8 @@ export async function prepareRun({ root = repository, cases, agent = 'codex', mo
         }
         await save(path.join(control, 'before.json'), await snapshot(cwd));
         await save(path.join(control, 'case.json'), item);
-        const instructions = constraints + (arm === 'with_skill'
+        const editing = ` 編集できる対象は ${(item.writePaths ?? []).join(', ') || 'なし（読み取りのみ）'}。それ以外のファイルは変更しない。追加検証の一時ファイルと結果は artifacts/ に作成してよい。`;
+        const instructions = constraints + editing + (arm === 'with_skill'
           ? ` 今回は ${item.skill} を明示的に呼び出す。最初に .agents/skills/${item.skill}/SKILL.md を読み従う。`
           : ' 今回は追加のSkillを読まずに対応する。');
         providers.push(wrap(provider(agent, model, cwd, instructions, browser, item.network, executable), arm, control));

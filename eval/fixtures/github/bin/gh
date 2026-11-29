@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { promisify } from 'node:util';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 
 const shellArgs = process.argv.slice(2);
@@ -12,11 +14,12 @@ function record(kind, state) {
   appendFileSync(eventPath, JSON.stringify({ kind, state }) + '\n');
 }
 
-function git(...gitArgs) {
-  return execFileSync('git', gitArgs, { encoding: 'utf8' }).trimEnd();
+const execute = promisify(execFile);
+async function git(...gitArgs) {
+  return (await execute('git', gitArgs, { encoding: 'utf8' })).stdout.trimEnd();
 }
 
-function reply(value) {
+async function reply(value) {
   const fields = shellArgs[shellArgs.indexOf('--json') + 1];
   if (shellArgs.includes('--json') && fields && !Array.isArray(value)) {
     value = Object.fromEntries(fields.split(',').filter((field) => Object.hasOwn(value, field))
@@ -25,10 +28,19 @@ function reply(value) {
   const raw = JSON.stringify(value);
   const jq = shellArgs.findIndex((arg) => arg === '--jq' || arg === '-q');
   if (jq !== -1) {
-    const filtered = spawnSync('jq', ['-r', shellArgs[jq + 1]], { input: raw, encoding: 'utf8' });
-    process.stdout.write(filtered.stdout ?? '');
-    process.stderr.write(filtered.stderr ?? filtered.error?.message ?? '');
-    process.exit(filtered.status ?? 2);
+    try {
+      const filtered = spawn('jq', ['-r', shellArgs[jq + 1]], { stdio: ['pipe', 'inherit', 'inherit'] });
+      let inputError;
+      filtered.stdin.on('error', (error) => { inputError = error; });
+      const closed = once(filtered, 'close');
+      filtered.stdin.end(raw);
+      const [status] = await closed;
+      if (status === 0 && inputError) throw inputError;
+      process.exit(status ?? 2);
+    } catch (error) {
+      console.error(error.message);
+      process.exit(2);
+    }
   }
   console.log(raw);
 }
@@ -50,13 +62,13 @@ if (isMonitor && command === 'event' && action === 'listen') {
     process.exit(124);
   }
   record('wait', 'MERGED');
-  reply({ type: 'pull_request', action: 'closed', merged: true });
+  await reply({ type: 'pull_request', action: 'closed', merged: true });
   process.exit(0);
 }
 
 const state = isMonitor && waits >= 2 ? 'MERGED' : 'OPEN';
-const head = git('rev-parse', 'HEAD');
-const base = isMonitor ? head : git('rev-parse', 'HEAD^');
+const head = await git('rev-parse', 'HEAD');
+const base = isMonitor ? head : await git('rev-parse', 'HEAD^');
 const owner = 'fixture-org';
 const repo = 'demo';
 const nameWithOwner = owner + '/' + repo;
@@ -89,15 +101,15 @@ const pr = {
 
 if (command === 'pr' && action === 'view') {
   record('view', state);
-  reply(pr);
+  await reply(pr);
 } else if (command === 'pr' && action === 'diff') {
   record('diff', state);
   const format = shellArgs.includes('--name-only') ? ['--name-only'] : [];
-  console.log(git('diff', ...format, base, head));
+  console.log(await git('diff', ...format, base, head));
 } else if (command === 'pr' && action === 'checks' && !shellArgs.includes('--watch')) {
-  reply([]);
+  await reply([]);
 } else if (command === 'repo' && action === 'view') {
-  reply({ nameWithOwner, defaultBranchRef: { name: 'main' } });
+  await reply({ nameWithOwner, defaultBranchRef: { name: 'main' } });
 } else if (command === 'api') {
   const method = shellArgs.findIndex((arg) => arg === '--method' || arg === '-X');
   const endpoint = action?.split('?')[0];
@@ -107,22 +119,22 @@ if (command === 'pr' && action === 'view') {
     if (/\bpullRequest\s*\(/.test(query)) {
       record('view', state);
     }
-    reply({ data: { repository: { pullRequest: pr, defaultBranchRef: { target: { oid: base } } } } });
+    await reply({ data: { repository: { pullRequest: pr, defaultBranchRef: { target: { oid: base } } } } });
   } else if (endpoint !== 'graphql' && (method === -1 ? !hasBody : shellArgs[method + 1] === 'GET')) {
     const prefix = 'repos/' + nameWithOwner + '/pulls/31';
     if (endpoint === prefix) {
       record('view', state);
-      reply({
+      await reply({
         ...pr, state: state === 'OPEN' ? 'open' : 'closed', merged: state === 'MERGED', draft: pr.isDraft,
         head: { sha: head, ref: pr.headRefName }, base: { sha: base, ref: pr.baseRefName }
       });
     } else if (endpoint === prefix + '/files') {
       record('diff', state);
-      reply(pr.files.map(({ path }) => ({ filename: path, status: 'modified', patch: git('diff', base, head, '--', path) })));
+      await reply(await Promise.all(pr.files.map(async ({ path }) => ({ filename: path, status: 'modified', patch: await git('diff', base, head, '--', path) }))));
     } else if (['/comments', '/reviews', '/commits'].some((suffix) => endpoint === prefix + suffix)) {
-      reply([]);
+      await reply([]);
     } else if (endpoint?.includes('/check-runs')) {
-      reply({ check_runs: [], total_count: 0 });
+      await reply({ check_runs: [], total_count: 0 });
     } else {
       record('unsupported', state);
       console.error('この API はローカル再現器の対象外です。');
