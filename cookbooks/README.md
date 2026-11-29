@@ -13,6 +13,7 @@ skill を導入済みの人向けに、よくある依頼と、その進め方�
 | [原因不明の不具合][bugs] | 原因調査と修正を依頼 | このエラーの原因を特定して直して |
 | [新機能の追加][feature] | `$align` → 認識を合わせて実装を依頼 | `$align` この機能の困りごととゴールを確認して |
 | [大きめの仕様追加][large] | `$align → $write-spec` → 合意して実装を依頼 | `$align` まず認識を合わせたい |
+| [価値を届ける順序の設計][delivery] | `$plan-delivery` → 届ける順序と計画を確認し、必要なら保存や登録を依頼 | `$plan-delivery` 最初に届ける価値とその後の広げ方を考えて |
 | [Web UI の設計・実装][frontend] | `$design-frontend` → 設計判断と確認結果を確認 | `$design-frontend` 目的に沿って画面を作って |
 | [既存画面の UI・UX 検証][frontend] | `$verify-ux` → 問題と未確認の範囲を確認 | `$verify-ux` この画面の使いやすさを検証して |
 | [技術の採用判断][research] | 調査を依頼 → 採用判断 | X を採用すべきか公式情報を調べて判断材料を出して |
@@ -28,6 +29,7 @@ skill を導入済みの人向けに、よくある依頼と、その進め方�
 [bugs]: fix-bug.md
 [feature]: new-feature.md
 [large]: large-feature.md
+[delivery]: plan-delivery.md
 [frontend]: frontend.md
 [research]: choose-technology.md
 [pr]: review-and-pr.md
