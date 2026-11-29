@@ -38,3 +38,8 @@ Ccolumn
 nixpkgs
 pkgs
 frontmatter
+
+Promptfoo
+NOSYSTEM
+dont
+gpgsign

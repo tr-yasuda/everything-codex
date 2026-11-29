@@ -44,3 +44,6 @@ jobs:
 
       - name: test shared text
         run: pnpm test:shared-text
+
+      - name: test evaluation harness
+        run: pnpm test:eval

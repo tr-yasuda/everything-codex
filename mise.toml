@@ -27,3 +27,9 @@ run = "pnpm test:shared-text"
 
 [tasks."sync:shared-text"]
 run = "pnpm sync:shared-text"
+
+[tasks."test:eval"]
+run = "pnpm test:eval"
+
+[tasks."eval:setup"]
+run = "pnpm eval:setup"

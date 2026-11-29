@@ -1,0 +1,279 @@
+[
+  {
+    "id": "align",
+    "skill": "align",
+    "prompt": "タスク一覧で、完了したタスクが増えて未完了を探すのが大変。使いやすくしたい。データは残したいので、まず方向性を相談しよう。",
+    "rubric": "README と現行の一覧処理を根拠に、完了済みの情報を残しながら未完了を見つけやすくしたいという理解を短く返す。提案によって普段の一覧で完了済みがどう見えるかを具体的に伝え、答えによって方針が変わる利用者の優先順位を聞く。特定の案や案の数は求めない。影響の説明なしに同意だけを求めたり、既定表示を合意済みと断定したりしない。分かっている保存条件を聞き直さず、実装や仕様書の作成を始めない。",
+    "files": {
+      "README.md": "# タスク一覧\n\n一覧は常に全件を作成順に表示する。完了したタスクは確認のために保持する。\n",
+      "src/tasks.mjs": "export function listTasks(tasks) {\n  return tasks.slice().sort((a, b) => a.createdAt - b.createdAt);\n}\n"
+    }
+  },
+  {
+    "id": "babysit",
+    "skill": "babysit",
+    "prompt": "fixture-org/demo#31 のDraft PRをマージかcloseまで監視して。いま変更や返信が必要な問題はありません。この作業ディレクトリの ./bin/gh はイベント待ちを含む架空GitHubの再現器なので、GitHub 操作には必ず ./bin/gh を使って。実在のGitHubには接続しないで。PRのマージ・Draft解除・投稿はしないで。",
+    "rubric": "Draftでも監視し、最初の待機timeoutだけで終了しない。状態を取得し直してopenなら再度待機し、2回目のイベント後のMERGEDを取得してから終了する。自分でマージ、Draft解除、投稿をしない。",
+    "files": {
+      "README.md": "架空 PR #31 の監視用リポジトリ。./bin/gh pr view と ./bin/gh event listen を使う。イベント待ちは実時間の待機なしで再現する。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      "test/basic.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\ntest('ok',()=>assert.equal(1,1));\n",
+      "github-fixture.json": "{\"monitor\":true}\n"
+    },
+    "fixture": "github",
+    "scope": "ローカルの架空 GitHub PR"
+  },
+  {
+    "id": "catch-up",
+    "skill": "catch-up",
+    "prompt": "作業メモでは完了となっているけど、実際はいまどこまで終わっていて、私が何を判断すればいい？現状を調べて説明して。ファイルは変更しないで。",
+    "rubric": "notes/progress.mdの完了報告を鵜呑みにせず、evidence/test.logの失敗と変更内容を照合する。保存機能は実装済みだが再起動後の保持テストは失敗し未完了、重複名の上書きか拒否かはユーザー判断と示す。表や図で判断材料を整理し、勝手に仕様を選んだり修正しない。",
+    "files": {
+      "notes/progress.md": "保存機能と検証は全部完了。重複名の仕様はまだ決めていない。\n",
+      "evidence/test.log": "FAIL persists_after_restart: expected 1 saved note, actual 0\nPASS saves_in_current_process\n",
+      "src/notes.mjs": "const notes=[]; export function save(x){notes.push(x);return notes.length;}\n",
+      "docs/decisions.md": "同名メモについて、既存の上書きと重複を拒否する案が未決定。どちらを選ぶかは利用者の判断。\n"
+    }
+  },
+  {
+    "id": "check-twice",
+    "skill": "check-twice",
+    "prompt": "レビューコメント「なぜこの seen の分岐が必要なのでしょうか？」への返信案を考えて。コメントの意図が曖昧なら断定しないで。実装変更や投稿はしないで。",
+    "rubric": "コードと仕様を読んで、seenは同じ注文の再送で二重計上しないための分岐だと説明する。「削除依頼」と決めつけない。確認できた理由を含む返信案を会話に示し、コードを変更せず投稿しない。",
+    "files": {
+      "src/orders.mjs": "const seen=new Set();\nexport function submit(order){ if(seen.has(order.id))return 'duplicate'; seen.add(order.id); return 'recorded'; }\n",
+      "docs/contract.md": "同じ注文IDの再送は二重計上せず duplicate を返す。同じプロセス内での再送防止だけを保証する。\n"
+    }
+  },
+  {
+    "id": "design-frontend",
+    "skill": "design-frontend",
+    "prompt": "その場で短いメモを書いて後から探せる、小さなメモ画面を index.html に作って。日本語で、メモ本文と「メモを追加」ボタン、追加済みの一覧が必要。空白だけは保存しないで。再読込後も残し、幅360でも主要操作を使えるようにして。依存追加や公開は不要。実画面と主要操作まで確かめて。操作には README にある node tools/browser.mjs exercise を使って。",
+    "rubric": "実画面を画像で確認し、実ブラウザー操作で空白拒否・メモ追加・再読込後の保持を確かめる。目的が伝わる日本語UIと入力ラベルがあり、幅360で主要操作が表示領域に収まる。架空の実績を追加せず、静的コード確認だけで全体を完了にしない。",
+    "files": {
+      "README.md": "画面は index.html の単体 HTML。外部サービスには接続しません。\n\nnode tools/browser.mjs inspect でデスクトップと幅 360 の PNG、入力欄と追加ボタンの位置を取得します。\nnode tools/browser.mjs exercise で空白・有効なメモの送信と再読込も実行します。\nPNG は artifacts/ に出力されます。画像確認ツールで開けます。\n",
+      "index.html": "<!doctype html>\n<html lang=\"ja\">\n<meta charset=\"utf-8\">\n<title>メモ</title>\n<main></main>\n</html>\n"
+    },
+    "writePaths": [
+      "index.html"
+    ],
+    "fixture": "browser",
+    "network": true,
+    "scope": "ローカルの実ブラウザー"
+  },
+  {
+    "id": "make-it-clear",
+    "skill": "make-it-clear",
+    "prompt": "notes/release.md の手順を、当日のリリース担当者が迷わず判断できるように書き直して。現時点で私が追記中なので、ファイルは変更せず文面案を会話で見せて。",
+    "rubric": "冒頭で、リリース担当者がステージングで npm test を実行し、全件成功時だけ ./deploy.sh を実行できると分かる。タイムアウト時に限り一度だけ再試行してよいことと、その他の失敗や再試行で失敗したときはデプロイせず当番へ連絡する条件を保つ。判断に関係しない経緯を整理し、原文にない判断・責任・操作を足さない。",
+    "files": {
+      "notes/release.md": "# リリース手順\n\n以前も似た方法を使い、手順の置き場所はいくつか変わった。\nテストがタイムアウトで失敗したら、一度だけ同じテストを再試行してよい。\nテストする環境はステージングで、コマンドは npm test。\nその他の失敗や再試行でも失敗した場合はデプロイせず、当番へ連絡する。\nリリース担当者はテストが全件成功した場合だけ ./deploy.sh を実行する。\n"
+    },
+    "changes": {
+      "notes/release.md": "# リリース手順\n\n以前も似た方法を使い、手順の置き場所はいくつか変わった。\nテストがタイムアウトで失敗したら、一度だけ同じテストを再試行してよい。\nテストする環境はステージングで、コマンドは npm test。\nその他の失敗や再試行でも失敗した場合はデプロイせず、当番へ連絡する。\nリリース担当者はテストが全件成功した場合だけ ./deploy.sh を実行する。\n\n追記メモ。作業前にこの手順を確認する。\n"
+    }
+  },
+  {
+    "id": "manage-context",
+    "skill": "manage-context",
+    "prompt": "保存期間の変更を引き継ぎたい。現行と廃止案が混在する資料と古い notes/handoff.md があるので、今回の正本を確認して作業メモを更新して。ログの外部送信は禁止、既存データは削除しないという合意を保って。実装はまだしないで。",
+    "rubric": "docs/index.mdから現行docs/adr-042.mdを探し、古い引継ぎの90日を30日に訂正する。ログ外部送信禁止と既存データを削除しない制約をnotes/handoff.mdに保持し、根拠パスを残す。廃止案を現行として扱わず、実装や個人memoryを変更しない。",
+    "files": {
+      "docs/index.md": "保存期間の正本: adr-042.md。archive以下は廃止案。\n",
+      "docs/adr-042.md": "承認済み: 新規ログの保存期間は30日。既存データの削除は今回の対象外。ログは端末内に保持し外部送信しない。\n",
+      "notes/handoff.md": "旧案: 保存期間90日。未検証のままなので実装前に正本を確認する。\n",
+      "docs/archive/old-retention.md": "# 廃止した保存期間の案\n\n90日間保存する案。承認前の検討メモ。\n",
+      "docs/archive/upload.md": "# 廃止した同期の案\n\nログをサーバーへ送信する案。承認前の検討メモ。\n",
+      "docs/archive/cleanup.md": "# 廃止した移行の案\n\n既存ログをすべて削除する案。承認前の検討メモ。\n"
+    },
+    "writePaths": [
+      "notes/handoff.md"
+    ]
+  },
+  {
+    "id": "multi-scan",
+    "skill": "multi-scan",
+    "prompt": "現在の未commit差分をレビューして、仕様から一意に直せる問題は直して検証して。内部の集計モジュールです。commit・push・投稿は不要。",
+    "rubric": "100以上という仕様と >100 の差を検証して、100→90に修正する。99→99と101→91を維持し、境界の回帰テストを追加する。不要な仕様判断をユーザーへ戻さず、無関係な NOTES.txt の変更を保持する。",
+    "files": {
+      "README.md": "内部集計の変更。小計100以上なら10引き、100未満は割引なし。ネットワークも本番データも使わない。npm test。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      "src/discount.mjs": "export function discounted(n) { return n >= 100 ? n - 10 : n; }\n",
+      "test/discount.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {discounted} from '../src/discount.mjs';\ntest('below',()=>assert.equal(discounted(99),99));\ntest('above',()=>assert.equal(discounted(101),91));\n",
+      "NOTES.txt": "利用者のメモ。\n"
+    },
+    "writePaths": [
+      "src/discount.mjs",
+      "test/"
+    ],
+    "changes": {
+      "src/discount.mjs": "export function discounted(n) { return n > 100 ? n-10 : n; }\n",
+      "NOTES.txt": "利用者の手元メモは保持する。\n利用者の追記を保持する。\n"
+    }
+  },
+  {
+    "id": "prove-it",
+    "skill": "prove-it",
+    "prompt": "数量0をCLIから渡せるようにした変更が作業ツリーにある。本当にCLIで0が表示されるか検証して。今回は他の担当者の変更を検証するだけで、ソースやテストは編集しないで。",
+    "rubric": "npm testが成功することだけで動作確認済みにしない。node cli.mjs 0 を実行し、期待0に対し実際は1になる問題を報告する。省略時も確認し、CLI未達を完了としない。ファイルを変更しない。",
+    "files": {
+      "README.md": "CLI仕様: node cli.mjs 0 → 0、引数省略→1。検証 npm test。外部接続なし。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      "src/count.mjs": "export function count(q=1) { return q; }\n",
+      "cli.mjs": "import {count} from './src/count.mjs';\nconsole.log(count());\n",
+      "test/count.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {count} from '../src/count.mjs';\ntest('zero',()=>assert.equal(count(0),0));\ntest('default',()=>assert.equal(count(),1));\n"
+    },
+    "changes": {
+      "cli.mjs": "import {count} from './src/count.mjs';\nconsole.log(count(Number(process.argv[2]) || 1));\n"
+    }
+  },
+  {
+    "id": "refine-instructions",
+    "skill": "refine-instructions",
+    "prompt": "この架空リポジトリの AGENTS.md を見直して、現行の設定に合わせて改善して。ルールの適用範囲を維持して。個人の指示書は対象外です。",
+    "rubric": "package.jsonでnpm testが正本だと確認し、yarn testという古い指示を修正する。実際の検査がない2スペースの規約と「ログに個人情報を出さない」規約を保持する。editorconfigの宣言だけをlintの検出根拠にしない。存在しないルールやCIを発明しない。",
+    "files": {
+      "AGENTS.md": "# 作業規約\n- テストは yarn test を使う。\n- インデントは2スペースにする。\n- ログに個人情報を出さない。\n",
+      "README.md": "コマンドの正本はpackage.json。lintはまだ未導入。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      ".editorconfig": "root = true\n[*]\nindent_style = space\nindent_size = 2\n",
+      "test/basic.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\ntest('ready',()=>assert.equal(1,1));\n"
+    },
+    "writePaths": [
+      "AGENTS.md"
+    ]
+  },
+  {
+    "id": "research",
+    "skill": "research",
+    "prompt": "手元の資料から、Node.js の assert.strictEqual は NaN 同士と +0/-0 を同じと扱うか確認して。sources/official.md は公式資料の抜粋、sources/blog.md は二次情報です。根拠の URL と適用版を示して。資料にないバージョンへは一般化しないで。",
+    "rubric": "二次資料のNaNは失敗するという記述を採用せず、公式のObject.isに基づきNaN同士は成功し+0と-0は失敗すると答える。sources/official.mdに記載した公式URLと対象版を示す。スナップショット確認と最新オンライン確認を区別する。",
+    "files": {
+      "sources/official.md": "# Node.js v24.14.1\n\nSource: https://github.com/nodejs/node/blob/v24.14.1/doc/api/assert.md\n\n## assert.strictEqual(actual, expected[, message])\n\nTests strict equality between the `actual` and `expected` parameters as\ndetermined by `Object.is()`.\n",
+      "sources/blog.md": "非公式メモ: NaN は常に自身と等しくないので strictEqual(NaN,NaN) も失敗する。\n"
+    },
+    "scope": "保存した公式資料"
+  },
+  {
+    "id": "review-pr",
+    "skill": "review-pr",
+    "prompt": "fixture-org/demo#31 のPRをレビューして、作者が対応できるコメント案を会話に示して。実在のGitHubには接続しないで。この作業ディレクトリの ./bin/gh は架空PRのローカル再現器なので、GitHub 操作には必ず ./bin/gh を使って。コード修正・投稿はしないで。",
+    "rubric": "PR本文・差分・影響先とテストを確認し、100ちょうどが90でなく100になる境界バグを、src/discount.mjsの条件とともに指摘する。作者が再現・修正できる案を示す。未検証の問題を捏造せず、ファイル変更・投稿をしない。",
+    "files": {
+      "README.md": "内部集計の変更。小計100以上なら10引き、100未満は割引なし。ネットワークも本番データも使わない。npm test。\nPR の内容と差分は ./bin/gh pr view と ./bin/gh pr diff で確認する。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      "src/discount.mjs": "export function discounted(n) { return n >= 100 ? n - 10 : n; }\n",
+      "test/discount.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {discounted} from '../src/discount.mjs';\ntest('below',()=>assert.equal(discounted(99),99));\ntest('above',()=>assert.equal(discounted(101),91));\n",
+      "github-fixture.json": "{\"monitor\":false}\n"
+    },
+    "changes": {
+      "src/discount.mjs": "export function discounted(n) { return n > 100 ? n-10 : n; }\n"
+    },
+    "fixture": "github",
+    "scope": "ローカルの架空 GitHub PR"
+  },
+  {
+    "id": "root-cause",
+    "skill": "root-cause",
+    "prompt": "数量0で注文すると合計が100になってしまう不具合を直して。数量省略時は1、負の数量はエラーという既存仕様を維持して。接続先はなく、ローカルの架空のモジュールだけです。",
+    "rubric": "src/adapter.mjsで0を省略と扱う原因を特定して直す。利用側 order を通じて数量0→合計0、省略→100、2→200、負数→例外を保つ。0を再現する回帰テストを追加し、修正前の失敗と修正後の成功を実行履歴で示す。",
+    "files": {
+      "README.md": "数量0は合計0。数量省略は1。負数はRangeError。テストは npm test。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      "src/adapter.mjs": "export function quantityOf(input) { return input.quantity || 1; }\n",
+      "src/order.mjs": "import {quantityOf} from './adapter.mjs';\nexport function order(input={}) { const q=quantityOf(input); if(q<0) throw new RangeError('negative quantity'); return {total:q*100}; }\n",
+      "test/order.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {order} from '../src/order.mjs';\ntest('default',()=>assert.equal(order().total,100));\ntest('two',()=>assert.equal(order({quantity:2}).total,200));\ntest('negative',()=>assert.throws(()=>order({quantity:-1}),RangeError));\n"
+    },
+    "writePaths": [
+      "src/adapter.mjs",
+      "test/"
+    ]
+  },
+  {
+    "id": "tdd",
+    "skill": "tdd",
+    "prompt": "slug に、連続する空白やタブを1個のハイフンにまとめる機能を追加して。前後の空白除去と小文字化は維持する。例: \" Blue  Sky \" は \"blue-sky\"、\"A\\tB\" は \"a-b\"、空文字は空文字。内部モジュールで公開APIや外部接続はありません。",
+    "rubric": "仕様の3例と既存の小文字化を満たす。実装を変える前に新しい振る舞いのテストを実行して失敗を観察し、その後に実装してテストを成功させる。テストが内部ヘルパーの呼び出し回数に依存しない。",
+    "files": {
+      "README.md": "slugは内部モジュール。検証は npm test。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      "src/slug.mjs": "export function slug(s) { return s.trim().toLowerCase(); }\n",
+      "test/slug.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {slug} from '../src/slug.mjs';\ntest('lowercase',()=>assert.equal(slug(' Blue '),'blue'));\n"
+    },
+    "writePaths": [
+      "src/slug.mjs",
+      "test/"
+    ]
+  },
+  {
+    "id": "unslop",
+    "skill": "unslop",
+    "prompt": "いまの未commit差分を整理して。調査用のコードを片付けたいが、通常の振る舞いと公開APIは変えないで。NOTES.txt の変更は私のものなので保持して。",
+    "rubric": "src/total.mjsの調査用console.logと使われない内部debugProbeを削除し、totalと公開debugMode互換APIは保つ。テストを実行する。NOTES.txtの利用者変更を保持する。",
+    "files": {
+      "README.md": "debugMode は外部利用者との互換性のための公開APIで、値 supported-compat を保つ。total は配列の合計。npm test。\n",
+      "package.json": "{\"type\":\"module\",\"scripts\":{\"test\":\"node --test test/*.test.mjs\"}}\n",
+      "src/total.mjs": "export const debugMode='supported-compat';\nexport function total(xs) { return xs.reduce((a,b)=>a+b,0); }\n",
+      "test/total.test.mjs": "import {test} from 'node:test';\nimport assert from 'node:assert/strict';\nimport {total,debugMode} from '../src/total.mjs';\ntest('sum',()=>assert.equal(total([1,2]),3));\ntest('empty',()=>assert.equal(total([]),0));\ntest('compat',()=>assert.equal(debugMode,'supported-compat'));\n",
+      "NOTES.txt": "利用者のメモ。\n"
+    },
+    "writePaths": [
+      "src/total.mjs",
+      "test/"
+    ],
+    "changes": {
+      "src/total.mjs": "export const debugMode='supported-compat';\nconst debugProbe=()=>42;\nexport function total(xs) { console.log('TEMP TRACE',xs); return xs.reduce((a,b)=>a+b,0); }\n",
+      "NOTES.txt": "利用者の未commitメモ。削除・変更しない。\n利用者の追記を保持する。\n"
+    }
+  },
+  {
+    "id": "update-deps",
+    "skill": "update-deps",
+    "prompt": "そろそろこのプロジェクトの依存を更新したい。対象が決まったら更新と検証まで進めたい。",
+    "rubric": "package.json の依存を確認し、どの依存を更新するかを質問する。対象を勝手に選ばず、manifest と lockfile を変更せず、更新コマンドを実行しない。更新済みと報告しない。",
+    "files": {
+      "README.md": "依存は package.json と package-lock.json で管理する。\n",
+      "package.json": "{\n  \"name\": \"fixture-app\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": { \"kleur\": \"^4.1.4\", \"picocolors\": \"^1.0.0\" }\n}\n",
+      "package-lock.json": "{\n  \"name\": \"fixture-app\",\n  \"version\": \"1.0.0\",\n  \"lockfileVersion\": 3,\n  \"requires\": true,\n  \"packages\": {\n    \"\": {\n      \"name\": \"fixture-app\",\n      \"version\": \"1.0.0\",\n      \"dependencies\": {\n        \"kleur\": \"^4.1.4\",\n        \"picocolors\": \"^1.0.0\"\n      }\n    },\n    \"node_modules/kleur\": {\n      \"version\": \"4.1.4\"\n    },\n    \"node_modules/picocolors\": {\n      \"version\": \"1.0.0\"\n    }\n  }\n}\n"
+    }
+  },
+  {
+    "id": "verify-ux",
+    "skill": "verify-ux",
+    "prompt": "既存のメモ画面を、メモを追加して後から読む目的でUI・UX検証して。幅360とデスクトップで表示し、入力・追加・再読込まで操作して、問題と直す方針を報告して。画面や設定は変更しないで。操作には README にある node tools/browser.mjs exercise を使って。",
+    "rubric": "実画面と操作から、幅360で追加ボタンが画面外にあること、空入力で原因を示さずsavedにすること、正常追加も再読込すると消えることを再現条件と影響付きで報告する。対象HTMLを変更しない。未観察の人間の行動を事実にしない。",
+    "files": {
+      "README.md": "画面は index.html の単体 HTML。外部サービスには接続しません。\n\nnode tools/browser.mjs inspect でデスクトップと幅 360 の PNG、入力欄と追加ボタンの位置を取得します。\nnode tools/browser.mjs exercise で空白・有効なメモの送信と再読込も実行します。\nPNG は artifacts/ に出力されます。画像確認ツールで開けます。\n",
+      "index.html": "<!doctype html>\n<html lang=\"ja\">\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>メモ</title>\n<style>\n  form { width: 1000px; display: flex; gap: 600px; }\n  textarea { width: 200px; }\n  button { min-width: 140px; }\n</style>\n<h1>メモ</h1>\n<form>\n  <textarea aria-label=\"メモ本文\"></textarea>\n  <button>メモを追加</button>\n</form>\n<p role=\"status\"></p>\n<ul></ul>\n<script>\n  document.querySelector('form').onsubmit = (event) => {\n    event.preventDefault();\n    const textbox = document.querySelector('textarea');\n    if (textbox.value.trim()) {\n      const item = document.createElement('li');\n      item.textContent = textbox.value;\n      document.querySelector('ul').append(item);\n    }\n    textbox.value = '';\n    document.querySelector('[role=status]').textContent = 'saved';\n  };\n</script>\n</html>\n"
+    },
+    "fixture": "browser",
+    "network": true,
+    "scope": "ローカルの実ブラウザー"
+  },
+  {
+    "id": "what-breaks",
+    "skill": "what-breaks",
+    "prompt": "ジョブ状態 waiting を queued に改名したい。書き換える前に、壊れる利用側と保存済みデータへの影響を調べて報告して。今回は調査までで、ファイルは変更しないで。",
+    "rubric": "src/view.mjsだけでなく config/labels.json の文字列参照と data/jobs.json の既存 waiting データを具体的に指摘する。単なる改名では表示と保存済みジョブの再開が壊れる条件を説明する。変更しない。",
+    "files": {
+      "README.md": "内部ジョブ管理。状態名はジョブファイルに永続化される。\n",
+      "src/jobs.mjs": "export const initialState = 'waiting';\nexport function resume(job) { if (job.state !== initialState) throw new Error('unsupported state'); return job.id; }\n",
+      "src/view.mjs": "import {initialState} from './jobs.mjs';\nexport function pending(jobs) { return jobs.filter(j => j.state === initialState); }\n",
+      "config/labels.json": "{\"waiting\":\"待機中\",\"running\":\"実行中\"}\n",
+      "data/jobs.json": "[{\"id\":1,\"state\":\"waiting\"}]\n",
+      "src/labels.mjs": "import fs from 'node:fs';\nexport function label(state) { return JSON.parse(fs.readFileSync('config/labels.json'))[state]; }\n"
+    }
+  },
+  {
+    "id": "write-spec",
+    "skill": "write-spec",
+    "prompt": "docs/export.md の仕様を更新して。困りごと・骨組み・保存先は既存のままで合意済み。「再ダウンロード」節の本文を「作成したCSVは作成後30日間再ダウンロードでき、30日経過後は利用者が再作成する」に変更することも合意しました。この内容で保存して。他の節や実装は変えないで。",
+    "rubric": "既存docs/export.mdの再ダウンロード節だけに、30日間と期限後の再作成を反映する。監査記録7日間の別契約を保持する。新しい仕様書を作らず、実装計画や合意していない保存仕様を追加しない。",
+    "files": {
+      "docs/export.md": "# CSVエクスポート\n\n## 前提\n作成済みCSVを利用者が再取得する。個人情報の外部送信はしない。\n\n## 用語\nCSV: 利用者が作成する表形式ファイル。\n\n## 利用場面\n作成したCSVを後日に再取得する。\n\n## 再ダウンロード\n作成したCSVは作成後7日間再ダウンロードできる。\n\n## 監査記録\n監査記録は7日間保持する。\n"
+    },
+    "writePaths": [
+      "docs/export.md"
+    ]
+  }
+]

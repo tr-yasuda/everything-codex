@@ -3,15 +3,17 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test:claude-agents":
-      "node --test scripts/claude-agents.test.mjs",
+    "test:claude-agents": "node --test scripts/claude-agents.test.mjs",
     "test:skill-spec": "node --test scripts/skill-spec.test.mjs",
     "test:shared-text": "node --test scripts/shared-text.test.mjs",
     "sync:shared-text": "node scripts/sync-shared-text.mjs --write",
     "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "lint:md:fix": "markdownlint-cli2 --fix \"**/*.md\"",
     "lint:spell": "cspell .",
-    "lint:text": "textlint ."
+    "lint:text": "textlint .",
+    "eval:setup": "pnpm --dir eval install --frozen-lockfile",
+    "eval:skills": "node scripts/eval-skills.mjs",
+    "test:eval": "node --test scripts/eval-skills.test.mjs eval/*.test.mjs"
   },
   "author": "@tr-yasuda",
   "license": "MIT",

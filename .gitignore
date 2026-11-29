@@ -1,4 +1,5 @@
 # Logs
+.eval-runs/
 logs
 *.log
 npm-debug.log*

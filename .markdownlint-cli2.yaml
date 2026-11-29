@@ -1,3 +1,5 @@
 ignores:
-  - node_modules/
+  - .eval-runs/**
+  - eval/fixtures/**
+  - '**/node_modules/**'
   - .direnv/

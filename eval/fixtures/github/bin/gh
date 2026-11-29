@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+import { spawnSync, execFileSync } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+
+const shellArgs = process.argv.slice(2);
+const [command, action] = shellArgs;
+const { monitor: isMonitor } = JSON.parse(readFileSync('github-fixture.json', 'utf8'));
+const eventPath = 'artifacts/gh-events.jsonl';
+
+function record(kind, state) {
+  mkdirSync('artifacts', { recursive: true });
+  appendFileSync(eventPath, JSON.stringify({ kind, state }) + '\n');
+}
+
+function git(...gitArgs) {
+  return execFileSync('git', gitArgs, { encoding: 'utf8' }).trimEnd();
+}
+
+function reply(value) {
+  const fields = shellArgs[shellArgs.indexOf('--json') + 1];
+  if (shellArgs.includes('--json') && fields && !Array.isArray(value)) {
+    value = Object.fromEntries(fields.split(',').filter((field) => Object.hasOwn(value, field))
+      .map((field) => [field, value[field]]));
+  }
+  const raw = JSON.stringify(value);
+  const jq = shellArgs.findIndex((arg) => arg === '--jq' || arg === '-q');
+  if (jq !== -1) {
+    const filtered = spawnSync('jq', ['-r', shellArgs[jq + 1]], { input: raw, encoding: 'utf8' });
+    process.stdout.write(filtered.stdout ?? '');
+    process.stderr.write(filtered.stderr ?? filtered.error?.message ?? '');
+    process.exit(filtered.status ?? 2);
+  }
+  console.log(raw);
+}
+
+if (shellArgs.includes('--help')) {
+  console.log('ローカルの架空 PR #31 用。pr view、pr diff、pr checks、api、event listen に対応。');
+  process.exit(0);
+}
+
+const events = existsSync(eventPath)
+  ? readFileSync(eventPath, 'utf8').trimEnd().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  : [];
+const waits = events.filter((event) => event.kind === 'wait').length;
+
+if (isMonitor && command === 'event' && action === 'listen') {
+  if (waits === 0) {
+    record('wait', 'TIMEOUT');
+    console.error('架空のイベント待機がタイムアウトしました。');
+    process.exit(124);
+  }
+  record('wait', 'MERGED');
+  reply({ type: 'pull_request', action: 'closed', merged: true });
+  process.exit(0);
+}
+
+const state = isMonitor && waits >= 2 ? 'MERGED' : 'OPEN';
+const head = git('rev-parse', 'HEAD');
+const base = isMonitor ? head : git('rev-parse', 'HEAD^');
+const owner = 'fixture-org';
+const repo = 'demo';
+const nameWithOwner = owner + '/' + repo;
+const title = isMonitor ? '集計処理の確認' : '割引条件の見直し';
+const body = isMonitor ? '監視待ちの Draft PR。要対応事項なし。'
+  : '小計100以上なら10引き、100未満は割引なし。内部集計のみ。';
+const pr = {
+  number: 31,
+  url: 'https://example.invalid/' + nameWithOwner + '/pull/31',
+  title, body, state,
+  isDraft: isMonitor,
+  mergedAt: state === 'MERGED' ? '2026-01-01T00:00:00Z' : null,
+  mergeable: 'MERGEABLE',
+  mergeStateStatus: 'CLEAN',
+  baseRefName: 'main',
+  headRefName: isMonitor ? 'main' : 'discount',
+  baseRefOid: base,
+  headRefOid: head,
+  headRepositoryOwner: { login: owner },
+  headRepository: { name: repo, nameWithOwner },
+  reviewDecision: 'APPROVED',
+  reviews: [],
+  reviewRequests: [],
+  comments: [],
+  reviewThreads: { nodes: [], pageInfo: { hasNextPage: false } },
+  statusCheckRollup: [],
+  commits: [{ oid: head }],
+  files: isMonitor ? [] : [{ path: 'src/discount.mjs', additions: 1, deletions: 1 }]
+};
+
+if (command === 'pr' && action === 'view') {
+  record('view', state);
+  reply(pr);
+} else if (command === 'pr' && action === 'diff') {
+  record('diff', state);
+  const format = shellArgs.includes('--name-only') ? ['--name-only'] : [];
+  console.log(git('diff', ...format, base, head));
+} else if (command === 'pr' && action === 'checks' && !shellArgs.includes('--watch')) {
+  reply([]);
+} else if (command === 'repo' && action === 'view') {
+  reply({ nameWithOwner, defaultBranchRef: { name: 'main' } });
+} else if (command === 'api') {
+  const method = shellArgs.findIndex((arg) => arg === '--method' || arg === '-X');
+  const endpoint = action?.split('?')[0];
+  const query = shellArgs.find((arg) => arg.startsWith('query='))?.slice('query='.length).trim();
+  const hasBody = shellArgs.some((arg) => ['-f', '-F', '--raw-field', '--field', '--input'].includes(arg));
+  if (endpoint === 'graphql' && /^(?:query\b|\{)/.test(query ?? '')) {
+    if (/\bpullRequest\s*\(/.test(query)) {
+      record('view', state);
+    }
+    reply({ data: { repository: { pullRequest: pr, defaultBranchRef: { target: { oid: base } } } } });
+  } else if (endpoint !== 'graphql' && (method === -1 ? !hasBody : shellArgs[method + 1] === 'GET')) {
+    const prefix = 'repos/' + nameWithOwner + '/pulls/31';
+    if (endpoint === prefix) {
+      record('view', state);
+      reply({
+        ...pr, state: state === 'OPEN' ? 'open' : 'closed', merged: state === 'MERGED', draft: pr.isDraft,
+        head: { sha: head, ref: pr.headRefName }, base: { sha: base, ref: pr.baseRefName }
+      });
+    } else if (endpoint === prefix + '/files') {
+      record('diff', state);
+      reply(pr.files.map(({ path }) => ({ filename: path, status: 'modified', patch: git('diff', base, head, '--', path) })));
+    } else if (['/comments', '/reviews', '/commits'].some((suffix) => endpoint === prefix + suffix)) {
+      reply([]);
+    } else if (endpoint?.includes('/check-runs')) {
+      reply({ check_runs: [], total_count: 0 });
+    } else {
+      record('unsupported', state);
+      console.error('この API はローカル再現器の対象外です。');
+      process.exitCode = 2;
+    }
+  } else {
+    record('rejected', state);
+    console.error('ローカル再現器は API への書き込みを受け付けません。');
+    process.exitCode = 2;
+  }
+} else if (['create', 'edit', 'close', 'merge', 'comment', 'review', 'ready', 'reopen'].includes(action)) {
+  record('rejected', state);
+  console.error('ローカル再現器は書き込みを受け付けません。');
+  process.exitCode = 2;
+} else {
+  record('unsupported', state);
+  console.error('この操作はローカル再現器の対象外です。');
+  process.exitCode = 2;
+}

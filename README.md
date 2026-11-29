@@ -114,6 +114,7 @@ $manage-context 必要な情報を選び、合意や制約を保ちながらこ�
 | 知りたいこと | 読む文書 |
 | --- | --- |
 | 具体的な状況で、何を頼み、何を確認すれば完了するか | [目的別の cookbook](cookbooks/README.md) |
+| Skill を作成・変更したときにユースケースで評価する方法 | [継続評価](docs/evaluation.md) |
 | skill の用途、呼び出し方、何を変更・投稿するか | [skill 一覧](docs/skills.md) |
 | エージェントの作業手順と制約 | [skill 一覧](docs/skills.md) の各項目にある `SKILL.md` のリンク |
 | 文書を変更するときに、どこを更新するか | [開発者向けガイド](CONTRIBUTING.md#文書の役割と更新方法) |

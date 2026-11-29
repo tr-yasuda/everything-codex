@@ -11,6 +11,10 @@
   "dictionaries": ["project-words"],
   "ignorePaths": [
     "node_modules",
+    ".eval-runs",
+    "eval/fixtures",
+    "eval/cases.json",
+    "eval/pnpm-lock.yaml",
     ".direnv",
     "/project-words.txt",
     "pnpm-lock.yaml",

@@ -1,1 +1,5 @@
 .direnv/
+.eval-runs/**
+eval/fixtures/**
+**/node_modules/**
+eval/cases.json

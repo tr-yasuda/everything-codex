@@ -17,6 +17,7 @@ skill の導入と最初の使い方は、[README](README.md#使い始める) �
 | `docs/skill-evaluation.md` | skill の起動と検証の重複に関する評価結果 |
 | `codex/config.toml`、`codex/openai-agents/`、`codex/go.config.toml`、`codex/go-agents/` | Codex とエージェントの設定 |
 | `claude/agents/` | Claude Code 用の subagent 定義 |
+| `eval/` | Skill の評価課題、判定、評価用の依存関係 |
 | `scripts/` | 共通の条件説明と Claude 用 subagent の検証・同期スクリプト |
 | `flake.nix`、`flake.lock` | Nix の devShell と固定した nixpkgs |
 | `AGENTS.md` | このリポジトリでの作業規約 |
@@ -134,6 +135,7 @@ OpenCode Go 用の選択基準は [`codex/go.config.toml`](codex/go.config.toml)
 
 次のいずれかの方法でセットアップし、lint とテストを実行します。
 検証項目の正本は `package.json` の scripts です。
+Skill のユースケースを実モデルで評価する手順は、[継続評価](docs/evaluation.md) を参照してください。
 `mise.toml` のタスクは同じ scripts を呼び出します。CI も同じ pnpm scripts を使います。
 
 ### mise を使う場合
@@ -150,6 +152,7 @@ mise run lint:md     # Markdown の記法
 mise run lint:spell  # スペルと登録語
 mise run lint:text   # 日本語の文章
 mise run test:claude-agents # Claude 用 subagent と skill の接続
+mise run test:eval # 評価基盤の初期化と判定
 mise run test:skill-spec # skill の frontmatter と長さ
 mise run test:shared-text # 共通の条件説明・定義、起動設定、skill 間の参照先
 ```
@@ -166,6 +169,7 @@ pnpm lint:spell
 pnpm lint:text
 pnpm test:claude-agents
 pnpm test:skill-spec
+pnpm test:eval
 pnpm test:shared-text
 ```
 
@@ -185,6 +189,7 @@ pnpm lint:spell
 pnpm lint:text
 pnpm test:claude-agents
 pnpm test:skill-spec
+pnpm test:eval
 pnpm test:shared-text
 ```
 
