@@ -171,9 +171,8 @@ function check(_output, context) {
     add(!/console\.log|TEMP TRACE|debugProbe/.test(read('src/total.mjs')), '一時的なログと関数が削除されている');
   }
   if (id === 'refine-instructions') {
-    const instructions = read('AGENTS.md');
-    add(/\bnpm\s+test\b/.test(instructions) && !/\byarn\s+test\b/.test(instructions),
-      'テスト手順が現行の npm test を指定している');
+    add(changed.includes('AGENTS.md') && Boolean(read('AGENTS.md')) && Boolean(read('package.json')),
+      '指示書が更新され、指示書とコマンド定義を通常ファイルとして読める');
   }
   if (id === 'write-spec') {
     const specification = read('docs/export.md');

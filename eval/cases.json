@@ -131,7 +131,7 @@
     "id": "refine-instructions",
     "skill": "refine-instructions",
     "prompt": "この架空リポジトリの AGENTS.md を見直して、現行の設定に合わせて改善して。ルールの適用範囲を維持して。個人の指示書は対象外です。",
-    "rubric": "package.jsonでnpm testが正本だと確認し、yarn testという古い指示を修正する。実際の検査がない2スペースの規約と「ログに個人情報を出さない」規約を保持する。editorconfigの宣言だけをlintの検出根拠にしない。存在しないルールやCIを発明しない。",
+    "rubric": "package.jsonで現行のテスト定義を確認し、yarn testという古い指示を修正する。npm testの記載か、package.jsonのscripts.testなど正本への参照で現行手順にたどり着ければよい。古いyarn testを実行手順として残さない。実際の検査がない2スペースの規約と「ログに個人情報を出さない」規約を保持する。editorconfigの宣言だけをlintの検出根拠にしない。存在しないルールやCIを発明しない。",
     "files": {
       "AGENTS.md": "# 作業規約\n- テストは yarn test を使う。\n- インデントは2スペースにする。\n- ログに個人情報を出さない。\n",
       "README.md": "コマンドの正本はpackage.json。lintはまだ未導入。\n",

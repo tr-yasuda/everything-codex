@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, unlinkSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -62,4 +62,20 @@ test('判定用の証拠にはテストとファイル編集の前後が残る',
   const { context } = workspace(t, { id: 'tdd', items });
   const evidence = JSON.parse(forJudge('回答', context).split('\n').slice(1).join('\n'));
   assert.deepEqual(evidence.history.map((entry) => entry.files ?? entry.exitCode), [1, ['src/slug.mjs'], 0]);
+});
+
+test('現行のテスト定義への参照も古いコマンドの修正として認める', async (t) => {
+  const { cwd, context } = workspace(t, { id: 'refine-instructions', writePaths: ['AGENTS.md'], files: {
+    'AGENTS.md': 'テストは yarn test。',
+    'package.json': JSON.stringify({ scripts: { test: 'node --test test/*.test.mjs' } })
+  } });
+  writeFileSync(join(cwd, 'AGENTS.md'), 'テストは package.json の scripts.test に定義されたコマンドで実行する。');
+  assert.equal((await check('', context)).pass, true);
+  writeFileSync(join(cwd, 'AGENTS.md'), 'テストは package.json の test スクリプトを参照する。');
+  assert.equal((await check('', context)).pass, true);
+  writeFileSync(join(cwd, 'AGENTS.md'), 'テストは yarn test。');
+  assert.equal((await check('', context)).pass, false);
+  unlinkSync(join(cwd, 'AGENTS.md'));
+  symlinkSync('missing.md', join(cwd, 'AGENTS.md'));
+  assert.equal((await check('', context)).pass, false);
 });
