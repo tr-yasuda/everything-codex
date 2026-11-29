@@ -1,0 +1,7 @@
+interface:
+  display_name: "design-frontend"
+  short_description: "利用目的から情報・操作・見た目を設計し、実画面で確認する"
+  default_prompt: "$design-frontend を使い、利用者の目的に沿って Web UI を設計・実装してください。設計判断は自分で行い、実画面と操作で確認して、問題を修正してください。"
+
+policy:
+  allow_implicit_invocation: true
