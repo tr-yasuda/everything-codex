@@ -28,6 +28,7 @@
             # mise.toml の Node.js のメジャーバージョンと揃える。
             packages = [
               pkgs.nodejs_24
+              (pkgs.python3.withPackages (ps: [ ps.pyyaml ]))
               pnpm
             ];
           };
