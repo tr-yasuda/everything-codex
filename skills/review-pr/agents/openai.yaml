@@ -1,0 +1,7 @@
+interface:
+  display_name: "review-pr"
+  short_description: "PRの目的と差分を8観点で検証し、作者が対応できるレビューコメント案を作る"
+  default_prompt: "$review-pr を使い、PR の目的・差分・議論を確認し、問題を検証して、作者が対応できるコメント案を示してください。"
+
+policy:
+  allow_implicit_invocation: true
