@@ -37,6 +37,10 @@
 
 `multi-scan` も PR 番号の指定方法は同じです。引数を省略すると、現在のリポジトリのローカル変更をレビューします。
 
+`review-pr` は `$review-pr pr#123`、`$review-pr owner/repo#123`、PR の URL に対応します。
+引数なしでは会話で明示された PR、なければ現在のブランチに対応する PR を対象にします。
+一意に特定できない場合は、対象を確認します。
+
 ## 楽をする
 
 ### babysit
@@ -271,6 +275,23 @@ subagent を使えない観点は自分で点検しますが、必要な確認�
 **Claude Code:** 元の会話で実行し、Phase 4 または Phase 5 で独立した再確認が必要な場合は
 `reviewer` に個別の確認を委譲します。
 
+### review-pr
+
+PR の目的・差分・議論を読み、8観点で問題を検証し、作者が対応できるコメント案を作ります。[SKILL.md][review-pr]
+
+**起動：** 自動。PR の指摘とレビューコメント案の作成を依頼されたときに使います。
+`$review-pr pr#123`、`$review-pr owner/repo#123`、`$review-pr <PR の URL>` でも呼び出せます。
+
+**実行範囲：** description・関連 issue・既存レビューと、差分・影響先のコード・テストを確認します。
+セキュリティや破壊的変更を含む8観点で点検し、反証を調べたうえで、会話に指摘とコメント案を示します。
+他の skill の導入は不要です。作者が自分でもコードの修正へ切り替えません。
+コード修正・commit・push・投稿・Approve・Request changes・マージは行いません。
+コメント案を中心に示し、固定の報告テンプレートや8観点の点検表は、求められない限り出しません。
+
+**実行環境の制約：** 取得・検証できない範囲を問題なしとは扱いません。
+8観点に未確認が残る場合や、重要な変更で必須の独立した再確認ができない場合は、一部未完了と伝えます。
+実行による検証は、秘密情報や実在の外部サービスに影響しない隔離環境で行います。
+
 [babysit]: ../skills/babysit/SKILL.md
 [update-deps]: ../skills/update-deps/SKILL.md
 [align]: ../skills/align/SKILL.md
@@ -286,3 +307,4 @@ subagent を使えない観点は自分で点検しますが、必要な確認�
 [prove-it]: ../skills/prove-it/SKILL.md
 [tdd]: ../skills/tdd/SKILL.md
 [multi-scan]: ../skills/multi-scan/SKILL.md
+[review-pr]: ../skills/review-pr/SKILL.md

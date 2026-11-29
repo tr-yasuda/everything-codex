@@ -16,6 +16,7 @@ skill を導入済みの人向けに、よくある依頼と、その進め方�
 | [技術の採用判断][research] | 調査を依頼 → 採用判断 | X を採用すべきか公式情報を調べて判断材料を出して |
 | [変更を PR にして、マージまで任せる][pr] | `$multi-scan` → 判断が必要な事項に回答 → `$babysit` | `$multi-scan` この変更をレビューして。直せるものは直して |
 | [PR の対応をまとめて任せる][babysit] | `$babysit` → 報告を確認、返信案を承認 | `$babysit pr#123` |
+| [他の人の PR をレビューする][review] | `$review-pr` → コメント案を確認して自分で投稿 | `$review-pr pr#123` |
 | [文章を読み手向けに直す][text] | `$make-it-clear` → 必要なら反映を依頼 | `$make-it-clear pr#123` |
 | [CLAUDE.md・AGENTS.md を改善する][instructions] | `$refine-instructions` → 差分を確認して PR へ | `$refine-instructions` |
 | [実装と文書を揃える][docs] | 文書の更新を依頼 | 今回の変更で古くなった説明や使用例を揃えて |
@@ -28,6 +29,7 @@ skill を導入済みの人向けに、よくある依頼と、その進め方�
 [research]: choose-technology.md
 [pr]: review-and-pr.md
 [babysit]: maintain-pr.md#まとめて任せたい
+[review]: review-pr.md
 [text]: rewrite-for-reader.md
 [instructions]: refine-instructions.md
 [docs]: sync-docs.md

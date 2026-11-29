@@ -35,6 +35,16 @@ PR 作成前にコードレビューをするときは、`$multi-scan` を先に
 <!-- shared-text:babysit-approval:end -->
 [PR 対応の例](cookbooks/maintain-pr.md#まとめて任せたい)
 
+### 他の人の PR をレビューしたい
+
+```text
+$review-pr pr#123
+```
+
+PR の目的・差分・議論を読み、セキュリティや破壊的変更を含む8観点で問題を検証します。
+コードを修正せず、作者が理由を理解して対応できるコメント案を会話に示します。投稿は行いません。
+[PR レビューの例](cookbooks/review-pr.md)
+
 ### 任せた作業の状況が分からなくなった
 
 ```text
