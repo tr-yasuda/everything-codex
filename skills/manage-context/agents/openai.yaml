@@ -1,0 +1,7 @@
+interface:
+  display_name: "manage-context"
+  short_description: "判断に必要な情報を適切な量・内容・タイミングで扱い、高い仕事の質を保つ"
+  default_prompt: "$manage-context を使い、今の判断に必要な情報を選び、合意や制約を保ちながら取得・保管・再利用してください。"
+
+policy:
+  allow_implicit_invocation: true
