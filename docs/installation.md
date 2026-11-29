@@ -150,7 +150,8 @@ subagent と skill は、次の組み合わせで接続します。
 | `research` | `docs-researcher` 上で実行する |
 | `tdd` | `implementer` が事前読み込みする |
 
-`align` で認識を合わせた内容を実装まで進める場合は、`what-breaks`・`tdd`・`prove-it` も導入します。
+`align` で認識を合わせた内容を実装まで進める場合は、`what-breaks`・`tdd`・`prove-it` も導入できます。
+変更内容に応じて必要な手順を使い、使えない skill の作業はエージェント自身が行います。
 
 `multi-scan` は元の会話で実行し、Phase 4 または Phase 5 で独立した再確認が必要な場合は
 `reviewer` に個別の確認を委譲します。
