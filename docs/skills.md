@@ -173,6 +173,25 @@ lint 設定や移動先は作成しません。commit・push も行いません�
 
 ## 正確な情報で進める
 
+### manage-context
+
+今の判断に必要な情報を選び、取得・保管・再利用を通じて高い仕事の質を保ちます。[SKILL.md][manage-context]
+
+**起動：** 自動。大量の情報を取得するとき、保存情報を使う・更新するとき、独立した調査を分離するとき、
+長い作業で合意や制約を見失いそうなときに使います。
+圧縮前後を実行環境で把握できる場合は、作業メモの更新や読み直しにも使います。
+`$manage-context` でも呼び出せます。短い質問や単純な編集では、これらに当てはまらなければ使いません。
+
+**実行範囲：** 取得範囲の選別、大量出力のファイルへの退避、subagent による調査の分離、
+合意・制約や再利用する知見の保管、保存情報の再確認をします。
+作業メモと根拠の参照先を残し、圧縮後に必要な判断材料を取り戻せるようにします。
+ファイルは環境の保存先・更新規約に従って作成・更新し、不要になった自分の一時ファイルだけを片付けます。
+明示的な依頼が必要な memory には、その依頼なしに書き込みません。
+別セッションへの引き継ぎ、永続的な memory の仕組みの新設、commit・push は含みません。
+
+**実行環境の制約：** 使えない保存・検索・subagent の機能は、取得範囲を絞るなどの方法で補います。
+履歴の直接の削除・置換はしません。圧縮の検知・制御ができるとは限らず、情報損失を防ぐ保証はしません。
+
 ### check-twice
 
 前提を確かめ、相手の意図や合意を取り違えずに返信や方針を出します。[SKILL.md][check-twice]
@@ -301,6 +320,7 @@ PR の目的・差分・議論を読み、8観点で問題を検証し、作者�
 [make-it-clear]: ../skills/make-it-clear/SKILL.md
 [refine-instructions]: ../skills/refine-instructions/SKILL.md
 [check-twice]: ../skills/check-twice/SKILL.md
+[manage-context]: ../skills/manage-context/SKILL.md
 [research]: ../skills/research/SKILL.md
 [root-cause]: ../skills/root-cause/SKILL.md
 [what-breaks]: ../skills/what-breaks/SKILL.md
