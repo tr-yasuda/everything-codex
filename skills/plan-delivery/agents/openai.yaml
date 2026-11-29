@@ -1,0 +1,7 @@
+interface:
+  display_name: "plan-delivery"
+  short_description: "価値を届ける順序を考え、必要な検討と実行を引き取れる仕事にして視覚的に伝える"
+  default_prompt: "$plan-delivery を使い、合意した目的と既存の仕様・コードから、早く価値を届ける計画を作ってください。実現方法が未決なら必要な検討も仕事にし、Story と支える仕事の関係を視覚的に示してください。"
+
+policy:
+  allow_implicit_invocation: false
