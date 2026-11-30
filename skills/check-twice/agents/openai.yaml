@@ -1,7 +1,7 @@
 interface:
   display_name: "check-twice"
-  short_description: "前提を批判的に検討し、相手の言うことを正しく理解してから返信や方針を出す"
-  default_prompt: "$check-twice を使い、返信や方針を出す前に結論が頼っている前提を確かめ、相手の言うことを正しく理解してください。"
+  short_description: "判断・前提・設計案の根拠を確かめ、独立した反証で成立しない条件を探す"
+  default_prompt: "$check-twice を使い、この判断の前提と根拠を確かめ、後続を左右する判断には独立した反証を行ってください。"
 
 policy:
   allow_implicit_invocation: true
