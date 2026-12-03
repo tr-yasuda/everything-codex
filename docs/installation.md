@@ -8,7 +8,7 @@ skill は `skills` CLI のコピー方式で導入します。
 モデル・権限・専用エージェントの設定は、利用者が選びます。
 
 `codex/config.toml` と `codex/openai-agents/` は Codex 用で、skill のコピーだけでは導入されません。
-`claude/agents/` は Claude Code 用で、skill のコピーだけでは導入されません。
+`claude/settings.json` と `claude/agents/` は Claude Code 用で、skill のコピーだけでは導入されません。
 Claude Code では、その製品の設定と利用可能なツール・subagent を使います。
 このリポジトリの agent を導入した場合も、同名の agent や同じ権限があることを前提にせず、
 必要な手順を実行できるか確認してください。
@@ -160,6 +160,33 @@ subagent と skill は、次の組み合わせで接続します。
 `explorer` は調査用、`implementer` は実装用、`reviewer` はレビュー用です。
 `verifier` は動作確認用として、Claude Code から直接指定できます。
 
+### 設定を取り込む
+
+Claude Code 用の推奨設定は、このリポジトリの `claude/settings.json` にあります。
+権限は auto モードで始め、Opus 5.5 の推論量を `medium` にし、自動圧縮までの context の幅を指定します。
+auto モードでは、ツールの実行ごとに確認せず、Claude Code の判定で許可・確認を切り替えます。
+実行ごとに確認したい場合は、`permissions.defaultMode` を取り込まないでください。
+`permissions.deny` により、作業中のプロジェクトのルート直下にある `.env`・`.env.*` と、`secrets/` 以下のファイルを読ませません。
+`packages/app/.env` のように、サブディレクトリにある `.env` は対象外です。
+この手順はリポジトリのルートで実行します。
+
+`~/.claude/settings.json` がない場合は、次のコマンドでコピーします。
+既存のファイルは上書きしません。
+
+```bash
+mkdir -p ~/.claude
+cp -n claude/settings.json ~/.claude/settings.json
+```
+
+`~/.claude/settings.json` がすでにある場合は、差分を確認します。
+必要な項目だけを既存のファイルへ手で追記し、既存の設定は残してください。
+
+```bash
+diff ~/.claude/settings.json claude/settings.json
+```
+
+起動済みの Claude Code に反映されない場合は、再起動します。
+
 ### 読み込みを確認する
 
 ```bash
@@ -194,6 +221,7 @@ npx skills add tr-yasuda/everything-codex -g -a claude-code --copy
 選んだ skill と同名の導入済み skill は上書きされるため、確定前に上書き対象を確認してください。
 両方を使う場合は、それぞれで更新します。
 Claude 用 subagent を更新するときは、`claude/agents/` から導入先へ同じ手順でコピーします。
+Claude 用の設定を更新するときは、「設定を取り込む」の差分確認から行います。
 更新後は、利用する製品の「読み込みを確認する」手順を実行します。
 
 ### 名前が変わった skill を入れ替える
