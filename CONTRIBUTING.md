@@ -16,6 +16,7 @@ skill の導入と最初の使い方は、[README](README.md#使い始める) �
 | `docs/harness-compatibility.md` | Codex と Claude Code の対応状況・根拠・未確認範囲 |
 | `docs/skill-evaluation.md` | skill の起動と検証の重複に関する評価結果 |
 | `codex/config.toml`、`codex/openai-agents/`、`codex/go.config.toml`、`codex/go-agents/` | Codex とエージェントの設定 |
+| `claude/settings.json` | Claude Code 用の推奨設定 |
 | `claude/agents/` | Claude Code 用の subagent 定義 |
 | `scripts/` | 共通の条件説明と Claude 用 subagent の検証・同期スクリプト |
 | `flake.nix`、`flake.lock` | Nix の devShell と固定した nixpkgs |

@@ -29,7 +29,7 @@
 起動制御の根拠は [Codex の skill 設定][codex-skills] と [Claude Code の skill 設定][claude-skills] です。
 
 このリポジトリの `codex/config.toml` と `codex/openai-agents/` は、skill の導入だけではコピーされません。
-`claude/agents/` も、skill の導入だけではコピーされません。
+`claude/settings.json` と `claude/agents/` も、skill の導入だけではコピーされません。
 Claude Code は [JSON の設定ファイル][claude-settings] と、[独自の subagent 定義][claude-agents] を使います。
 このリポジトリの定義を導入した場合は、次の agent を利用できます。
 `docs-researcher`・`explorer`・`implementer`・`reviewer`・`verifier`。
