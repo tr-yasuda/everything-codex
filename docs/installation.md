@@ -166,7 +166,8 @@ Claude Code 用の推奨設定は、このリポジトリの `claude/settings.js
 権限は auto モードで始め、Opus 5.5 の推論量を `medium` にし、自動圧縮までの context の幅を指定します。
 auto モードでは、ツールの実行ごとに確認せず、Claude Code の判定で許可・確認を切り替えます。
 実行ごとに確認したい場合は、`permissions.defaultMode` を取り込まないでください。
-`permissions.deny` により、作業中のプロジェクトにある `.env`、`.env.*`、`secrets/` 以下のファイルを読ませません。
+`permissions.deny` により、作業中のプロジェクトのルート直下にある `.env`・`.env.*` と、`secrets/` 以下のファイルを読ませません。
+`packages/app/.env` のように、サブディレクトリにある `.env` は対象外です。
 この手順はリポジトリのルートで実行します。
 
 `~/.claude/settings.json` がない場合は、次のコマンドでコピーします。
