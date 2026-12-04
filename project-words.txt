@@ -38,3 +38,5 @@ Ccolumn
 nixpkgs
 pkgs
 frontmatter
+dont
+CLAUDECODE

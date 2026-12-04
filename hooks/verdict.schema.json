@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["allow", "reason", "required_skills", "evidence_ids"],
+  "properties": {
+    "allow": { "type": "boolean" },
+    "reason": { "type": "string", "pattern": "\\S" },
+    "required_skills": { "type": "array", "items": { "type": "string" } },
+    "evidence_ids": { "type": "array", "items": { "type": "string" } }
+  }
+}
