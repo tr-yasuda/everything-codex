@@ -25,5 +25,11 @@ run = "pnpm test:skill-spec"
 [tasks."test:shared-text"]
 run = "pnpm test:shared-text"
 
+[tasks."test:hooks"]
+run = "pnpm test:hooks"
+
+[tasks."test:hooks:cli"]
+run = "pnpm test:hooks:cli"
+
 [tasks."sync:shared-text"]
 run = "pnpm sync:shared-text"

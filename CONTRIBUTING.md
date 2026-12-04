@@ -18,6 +18,7 @@ skill の導入と最初の使い方は、[README](README.md#使い始める) �
 | `codex/config.toml`、`codex/openai-agents/`、`codex/go.config.toml`、`codex/go-agents/` | Codex とエージェントの設定 |
 | `claude/settings.json` | Claude Code 用の推奨設定 |
 | `claude/agents/` | Claude Code 用の subagent 定義 |
+| `hooks/` | Codex・Claude Code 共通の工程検査、導入コマンド、実行テスト |
 | `scripts/` | 共通の条件説明と Claude 用 subagent の検証・同期スクリプト |
 | `flake.nix`、`flake.lock` | Nix の devShell と固定した nixpkgs |
 | `AGENTS.md` | このリポジトリでの作業規約 |
@@ -153,6 +154,7 @@ mise run lint:text   # 日本語の文章
 mise run test:claude-agents # Claude 用 subagent と skill の接続
 mise run test:skill-spec # skill の frontmatter と長さ
 mise run test:shared-text # 共通の条件説明・定義、起動設定、skill 間の参照先
+mise run test:hooks # 工程検査 hooks の契約と導入
 ```
 
 ### mise を使えない場合
@@ -168,6 +170,7 @@ pnpm lint:text
 pnpm test:claude-agents
 pnpm test:skill-spec
 pnpm test:shared-text
+pnpm test:hooks
 ```
 
 ### Nix の devShell を使う場合
@@ -187,6 +190,7 @@ pnpm lint:text
 pnpm test:claude-agents
 pnpm test:skill-spec
 pnpm test:shared-text
+pnpm test:hooks
 ```
 
 シェルを開かずに実行するときは、各コマンドへ `nix develop -c` を付けます。
