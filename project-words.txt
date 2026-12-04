@@ -40,3 +40,5 @@ pkgs
 frontmatter
 dont
 CLAUDECODE
+gpgsign
+cacheinfo

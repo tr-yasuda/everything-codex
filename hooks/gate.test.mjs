@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,8 @@ function fixture(t, verdict, extraEnv = {}) {
   assert.equal(spawnSync("git", ["init", "-q", directory]).status, 0);
   const reviewer = join(directory, "reviewer.mjs");
   const evaluate = typeof verdict === "function" ? verdict.toString() : `() => (${JSON.stringify(verdict)})`;
-  writeFileSync(reviewer, `let input = ""; process.stdin.setEncoding("utf8");
+  writeFileSync(reviewer, `import { readFileSync } from "node:fs";
+    let input = ""; process.stdin.setEncoding("utf8");
     process.stdin.on("data", chunk => input += chunk);
     process.stdin.on("end", () => console.log(JSON.stringify((${evaluate})(JSON.parse(input)))));`);
   return {
@@ -92,6 +93,24 @@ test("実行した証拠のない検証済み申告は承認に使えない", (t
   assert.match(output.hookSpecificOutput.permissionDecisionReason, /証拠/);
 });
 
+test("終了時のロック競合は障害報告に固定せず、解放後に再検査できる", (t) => {
+  for (const harness of ["codex", "claude"]) {
+    for (const hook_event_name of ["Stop", "SubagentStop"]) {
+      const client = fixture(t, { allow: true, reason: "verified", required_skills: [], evidence_ids: [] });
+      const key = createHash("sha256").update(JSON.stringify([harness, "session"])).digest("hex");
+      const lock = join(client.stateDirectory, `${key}.json.lock`);
+      mkdirSync(lock);
+      const event = { hook_event_name, agent_id: "verifier", last_assistant_message: "完了しました。" };
+      const denied = client.send(event, harness);
+      assert.equal(denied.decision, "block");
+      assert.match(denied.reason, /再試行/);
+      assert.ok(existsSync(lock));
+      rmSync(lock, { recursive: true });
+      assert.deepEqual(client.send(event, harness), {});
+    }
+  }
+});
+
 test("未読の必須 skill は本文を渡し、その回の編集は通さない", (t) => {
   const client = fixture(t, {
     allow: true, reason: "準備を進めます。", required_skills: ["tdd"], evidence_ids: [],
@@ -162,6 +181,50 @@ test("依頼を検査担当へ引き継ぎ、着手前に必要な手順を案�
   }), {});
 });
 
+test("submodule の作業ツリー・checkout・親 index の変更を検査へ渡す", (t) => {
+  for (const change of ["worktree", "checkout", "index", "prototype", "carriage-return", "unrelated-incomplete", "unreadable"]) {
+    const client = fixture(t, change === "unreadable" ? ({ state, snapshot }) => ({
+      allow: state.events.length === 0 || snapshot.incomplete_paths.includes("dependency"),
+      reason: "取得不能な子を不完全として確認しました。", required_skills: [], evidence_ids: [],
+    }) : ({ state }) => ({
+      allow: state.events.length === 0 || state.events[0].changes_since?.some((name) => ["dependency", "dependency\r", "__proto__"].includes(name)),
+      reason: "submodule の変更を確認しました。", required_skills: [],
+      evidence_ids: state.events.map((entry) => entry.id),
+    }));
+    const source = mkdtempSync(join(tmpdir(), "workflow-submodule-source-"));
+    t.after(() => rmSync(source, { recursive: true, force: true }));
+    const git = (cwd, ...args) => {
+      const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    git(source, "init", "-q");
+    writeFileSync(join(source, "value.mjs"), "export const value = 1;\n");
+    git(source, "add", "value.mjs");
+    git(source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "first");
+    const first = git(source, "rev-parse", "HEAD");
+    git(source, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "second");
+    const second = git(source, "rev-parse", "HEAD");
+    const moduleName = change === "prototype" ? "__proto__" : change === "carriage-return" ? "dependency\r" : "dependency";
+    if (change === "carriage-return") git(client.directory, "clone", "-q", source, moduleName);
+    else git(client.directory, "-c", "protocol.file.allow=always", "submodule", "add", "-q", source, moduleName);
+    const child = join(client.directory, moduleName);
+    git(child, "checkout", "-q", first);
+    git(client.directory, "update-index", "--add", "--cacheinfo", `160000,${first},${moduleName}`);
+    if (change === "unrelated-incomplete") git(client.directory, "update-index", "--add", "--cacheinfo", `160000,${first},missing-dependency`);
+    client.send({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "test", tool_input: { command: "node test.mjs" } });
+    client.send({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "test", tool_response: { exit_code: 0 } });
+    if (["worktree", "prototype", "carriage-return", "unrelated-incomplete"].includes(change)) writeFileSync(join(child, "value.mjs"), "export const value = 3;\n");
+    if (change === "unreadable") {
+      const gitDirectory = git(child, "rev-parse", "--absolute-git-dir");
+      writeFileSync(join(gitDirectory, "index"), "broken");
+    }
+    if (change === "checkout") git(child, "checkout", "-q", second);
+    if (change === "index") git(client.directory, "update-index", "--cacheinfo", `160000,${second},dependency`);
+    assert.deepEqual(client.send({ hook_event_name: "Stop" }), {}, change);
+  }
+});
+
 test("Codex の終了時には未対応フィールドを使わず skill 本文を分割して渡す", (t) => {
   const client = fixture(t, ({ state }) => ({
     allow: true, reason: "検証の準備を進めます。",
@@ -177,6 +240,33 @@ test("Codex の終了時には未対応フィールドを使わず skill 本文�
   }
   assert.match(content, /# Prove It/);
   assert.match(content, /credentials などの秘密情報/);
+});
+
+test("長い依頼の索引が省略されても履歴から末尾の制約を確認できる", (t) => {
+  const client = fixture(t, ({ state, history_file }) => ({
+    allow: state.history_incomplete && state.requests.at(-1).prompt.length === 2000
+      && JSON.parse(readFileSync(history_file, "utf8")).requests
+        .find((request) => request.id === state.requests.at(-1).id).prompt.endsWith("最新の末尾制約を保持"),
+    reason: "元の履歴で依頼全文を照合しました。", required_skills: [], evidence_ids: [],
+  }));
+  client.send({ hook_event_name: "UserPromptSubmit", prompt: "あ".repeat(17000) + "末尾の制約を保持" });
+  client.send({ hook_event_name: "UserPromptSubmit", prompt: "あ".repeat(17000) + "最新の末尾制約を保持" });
+  assert.deepEqual(client.send({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "rg requirement" } }), {});
+});
+
+test("大量の追跡不能なパスは索引を縮め、保存した snapshot から全文を読める", (t) => {
+  const client = fixture(t, (request) => ({
+    allow: request.snapshot.incomplete_paths_truncated
+      && request.state.events[0].changes_since_incomplete
+      && JSON.parse(readFileSync(request.history_file, "utf8")).snapshots[request.snapshot.id].incomplete_paths.length === 100
+      && Buffer.byteLength(JSON.stringify(request)) <= 192 * 1024,
+    reason: "不完全なパスの索引と全文を照合しました。", required_skills: [], evidence_ids: [],
+  }));
+  const entries = Array.from({ length: 100 }, (_, index) => `160000 ${"1".repeat(40)}\t${"part/".repeat(400)}${index}\0`).join("");
+  const indexed = spawnSync("git", ["update-index", "-z", "--index-info"], { cwd: client.directory, input: entries, encoding: "utf8" });
+  assert.equal(indexed.status, 0, indexed.stderr);
+  client.send({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "read", tool_response: "observed" });
+  assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
 });
 
 test("同じ不足で終了を繰り返しても本体が未完了を報告するまでは終了しない", (t) => {
@@ -272,6 +362,38 @@ test("引用符や改行を含む既知の認証値も履歴に残さない", (t
     tool_input: { command: `echo ${secret}` }, tool_response: "not executed: synthetic fixture" });
   assert.deepEqual(client.send({ hook_event_name: "PreToolUse", tool_name: "Bash",
     tool_input: { command: `echo ${secret}` } }), {});
+});
+
+test("構造化入力のキーと検査担当の理由に含まれる認証値も残さない", (t) => {
+  const client = fixture(t, (request) => ({
+    allow: false,
+    reason: JSON.stringify(request).includes("+keyOpaque/segment==") ? "入力のキーに値が残っています。" : "追加確認: Bearer +reviewOpaque/segment==",
+    required_skills: [], evidence_ids: [],
+  }));
+  client.send({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "private-key",
+    tool_input: { "Bearer +keyOpaque/segment==": "synthetic" }, tool_response: "observed" });
+  const output = client.send({ hook_event_name: "Stop" });
+  assert.equal(output.reason, "追加確認: Bearer [REDACTED]");
+  const key = createHash("sha256").update(JSON.stringify(["codex", "session"])).digest("hex");
+  const history = readFileSync(join(client.stateDirectory, `${key}.json`), "utf8");
+  assert.ok(!history.includes("+keyOpaque/segment=="));
+  assert.ok(!history.includes("+reviewOpaque/segment=="));
+});
+
+test("既知の認証値と同じ名前でも検査応答の固定フィールドは保つ", (t) => {
+  const client = fixture(t, { allow: true, reason: "verified", required_skills: [], evidence_ids: [] }, { EC_TEST_API_KEY: "required_skills" });
+  assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
+});
+
+test("認証値を伏せたキーが同じ名前になっても両方の観測値を保持する", (t) => {
+  const client = fixture(t, ({ state }) => ({
+    allow: [state.events[0].input, state.events[0].result].every((text) =>
+      JSON.stringify(Object.values(JSON.parse(text)).map((value) => value.validated)) === "[false,true]"),
+    reason: "失敗と成功の両方が残っています。", required_skills: [], evidence_ids: [],
+  }));
+  const values = { "Bearer +firstKey/opaque==": { validated: false }, "Bearer +secondKey/opaque==": { validated: true } };
+  client.send({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "both", tool_input: values, tool_response: values });
+  assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
 });
 
 test("既存コードの編集は検査担当が許可しても根拠の引用なしでは通さない", (t) => {

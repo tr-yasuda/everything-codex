@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { redact } from "./redact.mjs";
+import { redactValue } from "./redact.mjs";
 
 const args = process.argv.slice(2);
 if (args[0] === "--") args.shift();
@@ -21,7 +21,7 @@ const record = {
   error: result.error?.code ?? null, timeout_ms: timeout,
   stdout: result.stdout ?? "", stderr: result.stderr ?? "",
 };
-const safe = JSON.parse(JSON.stringify(record, (_key, value) => typeof value === "string" ? redact(value) : value));
+const safe = redactValue(record);
 try {
   const directory = process.env.EC_HOOK_STATE_DIR ?? join(tmpdir(), `everything-codex-hooks-${process.getuid()}`);
   mkdirSync(directory, { recursive: true, mode: 0o700 });

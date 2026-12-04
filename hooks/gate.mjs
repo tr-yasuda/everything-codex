@@ -6,7 +6,7 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { redact } from "./redact.mjs";
+import { redact, redactValue } from "./redact.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const runnerCommand = [process.execPath, join(root, "hooks/run.mjs")]
@@ -46,28 +46,71 @@ function deny(reason) {
 }
 
 function evidenceText(value) {
-  const text = JSON.stringify(value ?? null, (_key, item) => typeof item === "string" ? redact(item) : item);
+  const text = JSON.stringify(redactValue(value ?? null, { keys: true }));
   return text.length > 16000 ? `${text.slice(0, 16000)}\n[TRUNCATED: evidence incomplete]` : text;
 }
 
-function snapshot(cwd) {
+function snapshot(cwd, expectedRoot) {
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
   if (top.status !== 0) return null;
-  const directory = top.stdout.trim();
+  const directory = top.stdout.replace(/\n$/, "");
+  if (expectedRoot && directory !== expectedRoot) return null;
   const result = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
     cwd: directory, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
   });
   if (result.status !== 0) throw new Error("Cannot inspect worktree");
-  const files = {};
+  const index = spawnSync("git", ["ls-files", "--stage", "-z"], { cwd: directory, encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+  if (index.status !== 0) throw new Error("Cannot inspect submodules");
+  const submodules = new Map();
+  for (const entry of index.stdout.split("\0").filter(Boolean)) {
+    const separator = entry.indexOf("\t");
+    const [mode, oid, stage] = entry.slice(0, separator).split(" ");
+    if (mode === "160000") {
+      const name = entry.slice(separator + 1);
+      submodules.set(name, [...(submodules.get(name) ?? []), { oid, stage }]);
+    }
+  }
+  const files = Object.create(null);
+  const incomplete_paths = [];
   for (const name of [...new Set(result.stdout.split("\0").filter(Boolean))].sort()) {
     const path = join(directory, name);
+    const links = submodules.get(name);
+    if (links) {
+      let nested = null;
+      if (links.length === 1 && links[0].stage === "0") {
+        try {
+          if (existsSync(path) && lstatSync(path).isDirectory()) nested = snapshot(path, path);
+        } catch { nested = null; }
+      }
+      const head = nested ? spawnSync("git", ["rev-parse", "HEAD"], { cwd: path, encoding: "utf8" }) : null;
+      if (!nested || incompletePaths(nested).length || head?.status !== 0) incomplete_paths.push(name);
+      files[name] = `submodule:${hash(JSON.stringify({ links, head: head?.stdout.trim() ?? null, nested }))}`;
+      continue;
+    }
     if (!existsSync(path)) { files[name] = "deleted"; continue; }
     const stat = lstatSync(path);
-    if (stat.isDirectory()) { files[name] = "directory"; continue; }
+    if (stat.isDirectory()) { files[name] = "directory"; incomplete_paths.push(name); continue; }
     const content = stat.isSymbolicLink() ? readlinkSync(path) : readFileSync(path);
     files[name] = `${stat.mode}:${hash(content)}`;
   }
-  return { root: directory, files };
+  return { root: directory, files, incomplete_paths };
+}
+
+function incompletePaths(value) {
+  return value?.incomplete_paths ?? Object.entries(value?.files ?? {})
+    .filter(([, digest]) => digest === "directory").map(([name]) => name);
+}
+
+function incompleteIndex(value) {
+  const paths = incompletePaths(value);
+  const indexed = [];
+  let bytes = 0;
+  for (const path of paths) {
+    bytes += Buffer.byteLength(JSON.stringify(path));
+    if (bytes > 4096) break;
+    indexed.push(path);
+  }
+  return { paths: indexed, truncated: indexed.length !== paths.length };
 }
 
 function editsExistingCode(event) {
@@ -107,17 +150,23 @@ function saveState(path, state) {
 function reviewRequest(event, state, context, current, path) {
   const entries = state.events.slice(-32).map((entry) => {
     const changes = changedFiles(state.snapshots?.[entry.snapshot], current);
+    const missing = incompleteIndex(state.snapshots?.[entry.snapshot]);
     return {
       ...entry, input: entry.input.slice(0, 1000), result: entry.result.slice(0, 2000),
+      snapshot_incomplete_paths: missing.paths,
+      snapshot_incomplete_paths_truncated: missing.truncated,
       changes_during: entry.changes_during?.slice(0, 64) ?? null,
-      changes_during_incomplete: entry.changes_during?.length > 64,
+      changes_during_incomplete: entry.changes_during_incomplete || entry.changes_during?.length > 64,
       details_in_history: entry.input.length > 1000 || entry.result.length > 2000,
       changes_since: changes?.slice(0, 64) ?? null,
-      changes_since_incomplete: changes?.length > 64,
+      changes_since_incomplete: changes?.length > 64 || incompletePaths(current).length > 0
+        || incompletePaths(state.snapshots?.[entry.snapshot]).length > 0,
     };
   });
   const operation = Object.fromEntries(Object.entries(event)
     .filter(([name]) => !["transcript_path", "agent_transcript_path"].includes(name)));
+  if (operation.tool_input) operation.tool_input = redactValue(operation.tool_input, { keys: true });
+  const missing = incompleteIndex(current);
   const request = {
     event: operation, history_file: path,
     state: {
@@ -127,9 +176,10 @@ function reviewRequest(event, state, context, current, path) {
       history_incomplete: state.events.length > 32 || state.requests?.some((entry) => entry.prompt.length > 2000)
         || state.requests?.length > 8,
     },
-    snapshot: current ? { root: current.root, id: hash(JSON.stringify(current)) } : null,
+    snapshot: current ? { root: current.root, id: hash(JSON.stringify(current)), incomplete_paths: missing.paths,
+      incomplete_paths_truncated: missing.truncated } : null,
   };
-  const serialize = () => JSON.stringify(request, (_key, value) => typeof value === "string" ? redact(value) : value);
+  const serialize = () => JSON.stringify(redactValue(request));
   let text = serialize();
   while (Buffer.byteLength(text) > 192 * 1024 && request.state.events.length > 1) {
     request.state.events.shift();
@@ -165,9 +215,6 @@ try {
     process.stdout.write(`${JSON.stringify(deny(reportInstruction(failedReport)))}\n`);
     process.exit(0);
   }
-  if (ticket && event.hook_event_name === "UserPromptSubmit" && !event.prompt?.includes(ticket.instruction)) {
-    rmSync(failureTicket);
-  }
   const path = join(directory, `${key}.json`);
   const spool = join(directory, `${key}.events`);
   if (["PostToolUse", "PostToolUseFailure"].includes(event.hook_event_name)) {
@@ -180,8 +227,9 @@ try {
       id, actor, tool_use_id: event.tool_use_id, turn_id: event.turn_id, cwd: event.cwd,
       event: event.hook_event_name, tool: event.tool_name,
       input: evidenceText(event.tool_input), result: evidenceText(event.tool_response ?? event.error),
-      snapshot: finished, start_observed: started !== null,
+      snapshot: finished, start_observed: started !== null && !incompletePaths(started).length,
       changes_during: changedFiles(started, finished),
+      changes_during_incomplete: incompletePaths(started).length > 0 || incompletePaths(finished).length > 0,
     };
     const target = join(spool, `${Date.now()}-${id}.json`);
     writeFileSync(`${target}.tmp`, JSON.stringify(entry), { mode: 0o600 });
@@ -207,7 +255,7 @@ try {
     if (event.hook_event_name !== "UserPromptSubmit") context.skills = {};
     if (event.prompt && event.prompt !== context.stopReason) {
       state.requests ??= [];
-      state.requests.push({ actor, cwd: event.cwd, prompt: redact(event.prompt).slice(0, 16000), after_event: state.events.length });
+      state.requests.push({ id: randomUUID(), actor, cwd: event.cwd, prompt: redact(event.prompt), after_event: state.events.length });
       delete context.stopFingerprint;
       delete context.reportText;
       context.stopAttempts = 0;
@@ -234,13 +282,14 @@ try {
       : [process.execPath, join(root, "hooks/review.mjs"), process.argv[2]];
     const before = snapshot(event.cwd);
     approvedSnapshot = before;
+    if (incompleteIndex(before).truncated) rememberSnapshot(state, before);
     saveState(path, state);
     const result = spawnSync(command, args, {
       input: reviewRequest(event, state, context, before, path),
       encoding: "utf8", timeout: 150000, cwd: event.cwd, maxBuffer: 1024 * 1024,
     });
     if (result.error || result.status !== 0) throw new Error("検査担当を実行できませんでした。");
-    const verdict = JSON.parse(result.stdout);
+    const verdict = redactValue(JSON.parse(result.stdout));
     if (typeof verdict.allow !== "boolean" || typeof verdict.reason !== "string"
       || !verdict.reason.trim() || !Array.isArray(verdict.required_skills) || !Array.isArray(verdict.evidence_ids)
       || !verdict.required_skills.every((name) => typeof name === "string")
@@ -313,10 +362,15 @@ try {
     };
   }
   saveState(path, state);
+  if (ticket && event.hook_event_name === "UserPromptSubmit" && !event.prompt?.includes(ticket.instruction)) {
+    rmSync(failureTicket);
+  }
   for (const name of consumed) rmSync(join(spool, name));
-} catch {
+} catch (error) {
   output = deny("検査に失敗しました。準備と実行結果を確認できるまで拒否します。");
-  if (["Stop", "SubagentStop"].includes(event.hook_event_name)) {
+  if (!acquired && lock && error.code === "EEXIST") {
+    output = deny("同じセッションの検査ロックが使用中です。実行中の検査の終了後に再試行してください。ロックが残る場合は運用手順を確認してください。");
+  } else if (["Stop", "SubagentStop"].includes(event.hook_event_name)) {
     if (failureTicket) {
       try {
         writeFileSync(failureTicket, JSON.stringify({ text: failedReport, instruction: reportInstruction(failedReport) }), { mode: 0o600 });

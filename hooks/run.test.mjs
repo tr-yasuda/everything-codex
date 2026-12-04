@@ -80,6 +80,26 @@ test("子が0で終了しても出力回収のエラーがあれば runner は�
   assert.equal(report.error, "ETIMEDOUT");
 });
 
+test("Bearer token の全有効文字と既知値に重なる部分を表示・保存から除く", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "workflow-bearer-test-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  for (const { input, secret, expected } of [
+    { input: "Authorization: Bearer +fixtureOpaque/segment~._-012==, next", secret: "fixtureOpaque", expected: "Authorization: Bearer [REDACTED], next" },
+    { input: "Authorization: bearer prefix" + "fixtureOpaque/suffix==, next", secret: "fixtureOpaque", expected: "Authorization: bearer [REDACTED], next" },
+    { input: "Authorization: Bearer prefix" + "overlapVALUE|outsideSuffix, next", secret: "overlapVALUE|outsideSuffix", expected: "Authorization: Bearer [REDACTED], next" },
+    { input: "Authorization: Bearer prefix/suffix==, next", secret: "Bearer prefix", expected: "Authorization: [REDACTED], next" },
+  ]) {
+    const result = spawnSync(process.execPath, [runner, "--", process.execPath, "-e", "process.stdout.write(process.env.EC_TEST_INPUT);"], {
+      encoding: "utf8", env: { ...process.env, EC_HOOK_STATE_DIR: directory, EC_TEST_INPUT: input,
+        EC_TEST_API_KEY: secret },
+    });
+    assert.equal(result.status, 0);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.stdout, expected);
+    assert.equal(JSON.parse(readFileSync(report.record_path, "utf8")).stdout, expected);
+  }
+});
+
 test("長い引数を渡しても短い結果に終了コードと記録先が残る", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "workflow-arguments-test-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -92,4 +112,15 @@ test("長い引数を渡しても短い結果に終了コードと記録先が�
   const report = JSON.parse(result.stdout);
   assert.equal(report.exit_code, 0);
   assert.equal(JSON.parse(readFileSync(report.record_path, "utf8")).command.at(-1), program);
+});
+
+test("既知の認証値と同じ名前でも固定の終了コードフィールドは保つ", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "workflow-schema-test-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const result = spawnSync(process.execPath, [runner, "--", process.execPath, "-e", 'process.stdout.write("ok");'], {
+    encoding: "utf8", env: { ...process.env, EC_HOOK_STATE_DIR: directory, EC_TEST_API_KEY: "exit_code" },
+  });
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.exit_code, 0);
+  assert.equal(JSON.parse(readFileSync(report.record_path, "utf8")).exit_code, 0);
 });
