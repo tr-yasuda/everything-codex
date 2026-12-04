@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
+    "test:hooks": "node --test hooks/*.test.mjs",
+    "test:hooks:cli": "EC_TEST_REAL_CLI=1 node --test hooks/cli.test.mjs",
     "test:claude-agents":
       "node --test scripts/claude-agents.test.mjs",
     "test:skill-spec": "node --test scripts/skill-spec.test.mjs",

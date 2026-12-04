@@ -7,6 +7,9 @@ skill は `skills` CLI のコピー方式で導入します。
 共通ルールは、既存の個人ルールと照合し、別途取り込みます。
 モデル・権限・専用エージェントの設定は、利用者が選びます。
 
+skill の読み込みや実装・検証の省略を検査する場合は、[工程検査 hooks](workflow-hooks.md) を別途導入します。
+skill のコピーだけで hooks は有効になりません。
+
 `codex/config.toml` と `codex/openai-agents/` は Codex 用で、skill のコピーだけでは導入されません。
 `claude/settings.json` と `claude/agents/` は Claude Code 用で、skill のコピーだけでは導入されません。
 Claude Code では、その製品の設定と利用可能なツール・subagent を使います。

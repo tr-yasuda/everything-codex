@@ -38,3 +38,7 @@ Ccolumn
 nixpkgs
 pkgs
 frontmatter
+dont
+CLAUDECODE
+gpgsign
+cacheinfo
