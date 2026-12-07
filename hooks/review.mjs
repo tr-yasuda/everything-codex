@@ -18,7 +18,18 @@ let failure = "応答を解釈できませんでした";
 try {
   const harness = process.argv[2];
   const { history_file: history, snapshot: current } = JSON.parse(request);
-  const extraArgs = JSON.parse(process.env.EC_HOOK_REVIEW_ARGS ?? "[]");
+  let extraArgs = [];
+  if (process.env.EC_HOOK_REVIEW_ARGS !== undefined) {
+    try {
+      extraArgs = JSON.parse(process.env.EC_HOOK_REVIEW_ARGS);
+    } catch {
+      extraArgs = null;
+    }
+    if (!Array.isArray(extraArgs) || !extraArgs.every((arg) => typeof arg === "string")) {
+      failure = "EC_HOOK_REVIEW_ARGS を文字列の JSON 配列で指定してください";
+      throw new Error("Invalid EC_HOOK_REVIEW_ARGS");
+    }
+  }
   const output = join(directory, "verdict.json");
   const prompt = `${policy}\n\nskill の正本: ${join(root, "skills")}\n検証 runner の正本: ${join(root, "hooks/run.mjs")}\n\n検査対象 JSON:\n${request}`;
   const args = harness === "codex" ? [

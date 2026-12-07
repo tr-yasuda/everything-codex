@@ -16,6 +16,16 @@ const failedReport = "未完了: 工程検査に失敗し、必要な調査・�
 const reportInstruction = (text) => "完了として終了できません。次のコードブロック内の文だけを出力してください。"
   + "コードブロックの記号、装飾、追記は出力しないでください。\n```\n" + text + "\n```";
 const hash = (text) => createHash("sha256").update(text).digest("hex");
+const EVENT_INDEX_LIMIT = 32;
+const REQUEST_INDEX_LIMIT = 8;
+const PROMPT_INDEX_LIMIT = 2000;
+const EVIDENCE_TEXT_LIMIT = 16000;
+const INPUT_INDEX_LIMIT = 1000;
+const RESULT_INDEX_LIMIT = 2000;
+const CHANGE_INDEX_LIMIT = 64;
+const INCOMPLETE_INDEX_BYTES = 4096;
+const REQUEST_LIMIT_BYTES = 192 * 1024;
+const HISTORY_LIMIT_BYTES = 64 * 1024 * 1024;
 const input = await new Promise((resolve) => {
   let text = "";
   process.stdin.setEncoding("utf8");
@@ -47,7 +57,8 @@ function deny(reason) {
 
 function evidenceText(value) {
   const text = JSON.stringify(redactValue(value ?? null, { keys: true }));
-  return text.length > 16000 ? `${text.slice(0, 16000)}\n[TRUNCATED: evidence incomplete]` : text;
+  return text.length > EVIDENCE_TEXT_LIMIT
+    ? `${text.slice(0, EVIDENCE_TEXT_LIMIT)}\n[TRUNCATED: evidence incomplete]` : text;
 }
 
 function snapshot(cwd, expectedRoot) {
@@ -107,7 +118,7 @@ function incompleteIndex(value) {
   let bytes = 0;
   for (const path of paths) {
     bytes += Buffer.byteLength(JSON.stringify(path));
-    if (bytes > 4096) break;
+    if (bytes > INCOMPLETE_INDEX_BYTES) break;
     indexed.push(path);
   }
   return { paths: indexed, truncated: indexed.length !== paths.length };
@@ -141,25 +152,26 @@ function rememberSnapshot(state, value) {
 
 function saveState(path, state) {
   const text = JSON.stringify(state, null, 2);
-  if (Buffer.byteLength(text) > 64 * 1024 * 1024) throw new Error("History exceeds storage limit");
+  if (Buffer.byteLength(text) > HISTORY_LIMIT_BYTES) throw new Error("History exceeds storage limit");
   const temporary = `${path}.${process.pid}`;
   writeFileSync(temporary, text, { mode: 0o600 });
   renameSync(temporary, path);
 }
 
 function reviewRequest(event, state, context, current, path) {
-  const entries = state.events.slice(-32).map((entry) => {
+  const entries = state.events.slice(-EVENT_INDEX_LIMIT).map((entry) => {
     const changes = changedFiles(state.snapshots?.[entry.snapshot], current);
     const missing = incompleteIndex(state.snapshots?.[entry.snapshot]);
     return {
-      ...entry, input: entry.input.slice(0, 1000), result: entry.result.slice(0, 2000),
+      ...entry, input: entry.input.slice(0, INPUT_INDEX_LIMIT), result: entry.result.slice(0, RESULT_INDEX_LIMIT),
       snapshot_incomplete_paths: missing.paths,
       snapshot_incomplete_paths_truncated: missing.truncated,
-      changes_during: entry.changes_during?.slice(0, 64) ?? null,
-      changes_during_incomplete: entry.changes_during_incomplete || entry.changes_during?.length > 64,
-      details_in_history: entry.input.length > 1000 || entry.result.length > 2000,
-      changes_since: changes?.slice(0, 64) ?? null,
-      changes_since_incomplete: changes?.length > 64 || incompletePaths(current).length > 0
+      changes_during: entry.changes_during?.slice(0, CHANGE_INDEX_LIMIT) ?? null,
+      changes_during_incomplete: entry.changes_during_incomplete
+        || entry.changes_during?.length > CHANGE_INDEX_LIMIT,
+      details_in_history: entry.input.length > INPUT_INDEX_LIMIT || entry.result.length > RESULT_INDEX_LIMIT,
+      changes_since: changes?.slice(0, CHANGE_INDEX_LIMIT) ?? null,
+      changes_since_incomplete: changes?.length > CHANGE_INDEX_LIMIT || incompletePaths(current).length > 0
         || incompletePaths(state.snapshots?.[entry.snapshot]).length > 0,
     };
   });
@@ -172,21 +184,23 @@ function reviewRequest(event, state, context, current, path) {
     state: {
       skills: context.skills, events: entries,
       inflight: Object.entries(state.inflight ?? {}).map(([tool_use_id, entry]) => ({ tool_use_id, ...entry })),
-      requests: state.requests?.slice(-8).map((entry) => ({ ...entry, prompt: entry.prompt.slice(0, 2000) })),
-      history_incomplete: state.events.length > 32 || state.requests?.some((entry) => entry.prompt.length > 2000)
-        || state.requests?.length > 8,
+      requests: state.requests?.slice(-REQUEST_INDEX_LIMIT)
+        .map((entry) => ({ ...entry, prompt: entry.prompt.slice(0, PROMPT_INDEX_LIMIT) })),
+      history_incomplete: state.events.length > EVENT_INDEX_LIMIT
+        || state.requests?.some((entry) => entry.prompt.length > PROMPT_INDEX_LIMIT)
+        || state.requests?.length > REQUEST_INDEX_LIMIT,
     },
     snapshot: current ? { root: current.root, id: hash(JSON.stringify(current)), incomplete_paths: missing.paths,
       incomplete_paths_truncated: missing.truncated } : null,
   };
   const serialize = () => JSON.stringify(redactValue(request));
   let text = serialize();
-  while (Buffer.byteLength(text) > 192 * 1024 && request.state.events.length > 1) {
+  while (Buffer.byteLength(text) > REQUEST_LIMIT_BYTES && request.state.events.length > 1) {
     request.state.events.shift();
     request.state.history_incomplete = true;
     text = serialize();
   }
-  if (Buffer.byteLength(text) > 192 * 1024) throw new Error("Review request exceeds context limit");
+  if (Buffer.byteLength(text) > REQUEST_LIMIT_BYTES) throw new Error("Review request exceeds context limit");
   return text;
 }
 
@@ -194,10 +208,20 @@ let output = {};
 let lock;
 let acquired = false;
 let failureTicket;
-try {
+function stateDirectory() {
   const directory = process.env.EC_HOOK_STATE_DIR
     ?? join(tmpdir(), `everything-codex-hooks-${process.getuid()}`);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const stat = lstatSync(directory);
+  if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o777) !== 0o700) {
+    const error = new Error("Unsafe state directory");
+    error.code = "UNSAFE_STATE_DIR";
+    throw error;
+  }
+  return directory;
+}
+try {
+  const directory = stateDirectory();
   const actor = event.agent_id ?? "main";
   const key = hash(JSON.stringify([process.argv[2], event.session_id]));
   failureTicket = join(directory, `${key}.${hash(actor)}.report.json`);
@@ -241,7 +265,10 @@ try {
   mkdirSync(lock);
   acquired = true;
   const state = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : { contexts: {}, events: [] };
+  state.contexts ??= {};
+  state.events ??= [];
   const context = state.contexts[actor] ??= { skills: {} };
+  context.skills ??= {};
   const consumed = existsSync(spool) ? readdirSync(spool).filter((name) => name.endsWith(".json")).sort() : [];
   for (const name of consumed) {
     const entry = JSON.parse(readFileSync(join(spool, name), "utf8"));
@@ -358,7 +385,7 @@ try {
     state.inflight ??= {};
     state.inflight[event.tool_use_id] = {
       snapshot: rememberSnapshot(state, readOnly ? snapshot(event.cwd) : approvedSnapshot), actor, cwd: event.cwd,
-      tool: event.tool_name, input: evidenceText(event.tool_input).slice(0, 1000),
+      tool: event.tool_name, input: evidenceText(event.tool_input).slice(0, INPUT_INDEX_LIMIT),
     };
   }
   saveState(path, state);
@@ -368,7 +395,9 @@ try {
   for (const name of consumed) rmSync(join(spool, name));
 } catch (error) {
   output = deny("検査に失敗しました。準備と実行結果を確認できるまで拒否します。");
-  if (!acquired && lock && error.code === "EEXIST") {
+  if (error.code === "UNSAFE_STATE_DIR") {
+    output = deny("記録の保存先が本人所有の 0700 のディレクトリではありません。所有権と権限を確認してください。");
+  } else if (!acquired && lock && error.code === "EEXIST") {
     output = deny("同じセッションの検査ロックが使用中です。実行中の検査の終了後に再試行してください。ロックが残る場合は運用手順を確認してください。");
   } else if (["Stop", "SubagentStop"].includes(event.hook_event_name)) {
     if (failureTicket) {

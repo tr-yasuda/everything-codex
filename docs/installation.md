@@ -55,7 +55,10 @@ npx skills add tr-yasuda/everything-codex -g -a codex --copy
 
 `-g` は全プロジェクトでの利用、`-a codex` は Codex の指定です。
 `--copy` により、導入元へのリンクではなくファイルのコピーを配置します。
-標準の配置先は `~/.agents/skills/<name>/` です。
+グローバル導入の配置先は `~/.agents/skills/<name>/` です。
+`-g` を外すと、現在のプロジェクトの `.agents/skills/<name>/` へ導入されます。
+この場合はプロジェクト直下に `skills-lock.json` も作られます。
+`skills-lock.json` は commit して共有し、別の環境では `npx skills install` で復元できます。
 
 ### 読み込みを確認する
 
@@ -72,6 +75,21 @@ Codex を起動し、`/skills` または `$` の候補に表示されること�
 ```text
 $align 作りたいもの
 ```
+
+### skill を無効にする
+
+skill を残したまま無効にする場合は、`~/.codex/config.toml` へ設定を追加します。
+1 つの entry には `path` か `name` のどちらかだけを指定します。
+
+```toml
+[[skills.config]]
+name = "babysit"
+enabled = false
+```
+
+`path` は 1 つの `SKILL.md`、`name` は同じ名前の全 skill が対象です。
+複数の entry が一致する場合は、最後の entry が優先されます。
+変更後は Codex を再起動します。
 
 ### OpenCode Go の profile を使う
 

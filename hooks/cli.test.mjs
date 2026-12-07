@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { load } from "js-yaml";
 
 const installer = fileURLToPath(new URL("install.mjs", import.meta.url));
 const runner = fileURLToPath(new URL("run.mjs", import.meta.url));
+function codexSandboxSkipReason() {
+  const result = spawnSync("codex", ["sandbox", "--", "true"], { stdio: "ignore", timeout: 10000 });
+  if (result.error?.code === "ENOENT") return "codex CLI が見つからない";
+  if (result.status !== 0) return "この環境では Codex の sandbox を起動できない";
+  return null;
+}
 
 function textValues(value) {
   if (typeof value === "string") return [value];
@@ -48,6 +55,11 @@ for (const harness of ["codex", "claude"]) {
   test(`${harness} 本体で skill 配信と拒否・成功・失敗の結果記録を確認する`, {
     skip: process.env.EC_TEST_REAL_CLI !== "1", timeout: 180000,
   }, async (t) => {
+    const sandboxSkip = harness === "codex" ? codexSandboxSkipReason() : null;
+    if (sandboxSkip) {
+      t.skip(sandboxSkip);
+      return;
+    }
     const directory = mkdtempSync(join(tmpdir(), `workflow-cli-${harness}-`));
     t.after(() => rmSync(directory, { recursive: true, force: true }));
     for (const mode of ["deny", "allow", "failed"]) {
@@ -125,9 +137,12 @@ for (const harness of ["codex", "claude"]) {
         assert.equal(existsSync(marker), false);
         assert.match(conversation, /必要な skill 本文/);
         assert.match(conversation, /# Test-Driven Development/);
-        assert.match(conversation, /各振る舞いで/);
         assert.match(conversation, /# Prove It/);
-        assert.match(conversation, /credentials などの秘密情報/);
+        for (const name of ["tdd", "prove-it"]) {
+          const content = readFileSync(fileURLToPath(new URL(`../skills/${name}/SKILL.md`, import.meta.url)), "utf8");
+          const lastLine = content.trimEnd().split("\n").at(-1);
+          assert.ok(conversation.includes(lastLine), `${name}: skill 本文の末尾まで届く`);
+        }
       } else {
         const reports = textValues(requests.slice(1)).flatMap((text) => text.split("\n")).flatMap((line) => {
           try { const value = JSON.parse(line); return value.record_path ? [value] : []; } catch { return []; }
@@ -147,6 +162,11 @@ for (const harness of ["codex", "claude"]) {
   test(`${harness} の既定検査担当が別リポジトリの skill を読んで hook に判断を返す`, {
     skip: process.env.EC_TEST_REAL_CLI !== "1", timeout: 90000,
   }, async (t) => {
+    const sandboxSkip = harness === "codex" ? codexSandboxSkipReason() : null;
+    if (sandboxSkip) {
+      t.skip(sandboxSkip);
+      return;
+    }
     const home = mkdtempSync(join(tmpdir(), `workflow-default-${harness}-`));
     const work = join(home, "work");
     mkdirSync(work);
@@ -216,6 +236,117 @@ for (const harness of ["codex", "claude"]) {
     assert.ok(readObserved, "検査担当の実 CLI が skill の本文を読める");
   });
 }
+
+test("codex の既定検査担当の起動引数を実 CLI が受理する", {
+  skip: process.env.EC_TEST_REAL_CLI !== "1", timeout: 60000,
+}, async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "workflow-review-args-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const verdict = { allow: false, reason: "ARGS-ACCEPTED", required_skills: [], evidence_ids: [] };
+  let requests = 0;
+  const server = createServer(async (request, response) => {
+    for await (const chunk of request) void chunk;
+    if (!request.url.includes("/responses")) {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end('{"input_tokens":1}');
+      return;
+    }
+    requests++;
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    response.end(responsesSse(null, JSON.stringify(verdict))
+      .map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  writeFileSync(join(home, "config.toml"), `model = "gpt-6.1-sol"\nmodel_provider = "fixture"\n[model_providers.fixture]\nname = "fixture"\nbase_url = "http://127.0.0.1:${server.address().port}/v1"\nwire_api = "responses"\nrequires_openai_auth = false\nsupports_websockets = false\n`);
+  const child = spawn(process.execPath, [fileURLToPath(new URL("review.mjs", import.meta.url)), "codex"], {
+    env: {
+      PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: "C.UTF-8",
+      XDG_CACHE_HOME: join(home, "cache"), CODEX_HOME: home, CODEX_SQLITE_HOME: join(home, "sqlite"),
+    },
+  });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk) => { stdout += chunk; });
+  child.stderr.on("data", (chunk) => { stderr += chunk; });
+  child.stdin.end(JSON.stringify({ event: { hook_event_name: "Stop" }, state: { events: [] } }));
+  const timer = setTimeout(() => child.kill("SIGTERM"), 30000);
+  const status = await new Promise((resolve) => child.on("close", resolve));
+  clearTimeout(timer);
+  assert.equal(status, 0, stderr);
+  assert.equal(JSON.parse(stdout).reason, "ARGS-ACCEPTED");
+  assert.equal(requests, 1);
+});
+
+test("全 skill が両ハーネスで読み込まれ、起動設定どおりに文脈へ入る", {
+  skip: process.env.EC_TEST_REAL_CLI !== "1", timeout: 120000,
+}, async (t) => {
+  const skillsDirectory = fileURLToPath(new URL("../skills/", import.meta.url));
+  const skills = readdirSync(skillsDirectory).sort().map((name) => {
+    const skill = load(readFileSync(join(skillsDirectory, name, "SKILL.md"), "utf8")
+      .match(/^---\n([\s\S]*?)\n---\n/)[1]);
+    const policy = load(readFileSync(join(skillsDirectory, name, "agents/openai.yaml"), "utf8")) ?? {};
+    return {
+      name,
+      description: skill.description,
+      disable: skill["disable-model-invocation"] === true,
+      allowImplicit: policy.policy?.allow_implicit_invocation !== false,
+    };
+  });
+  for (const harness of ["codex", "claude"]) {
+    const home = mkdtempSync(join(tmpdir(), `workflow-all-skills-${harness}-`));
+    const work = join(home, "work");
+    mkdirSync(work);
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const target = join(work, harness === "codex" ? ".agents/skills" : ".claude/skills");
+    mkdirSync(target, { recursive: true });
+    for (const { name } of skills) cpSync(join(skillsDirectory, name), join(target, name), { recursive: true });
+    const requests = [];
+    const server = createServer(async (request, response) => {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      if (!request.url.includes(harness === "codex" ? "/responses" : "/messages")) {
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end('{"input_tokens":1}');
+        return;
+      }
+      requests.push(body);
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      const events = harness === "codex" ? responsesSse(null, "done") : messagesSse(null, "done");
+      response.end(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""));
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => new Promise((resolve) => server.close(resolve)));
+    const address = `http://127.0.0.1:${server.address().port}`;
+    let args;
+    const env = { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: "C.UTF-8", XDG_CACHE_HOME: join(home, "cache") };
+    if (harness === "codex") {
+      env.CODEX_HOME = home;
+      env.CODEX_SQLITE_HOME = join(home, "sqlite");
+      writeFileSync(join(home, "config.toml"), `model = "gpt-6.1-sol"\nmodel_provider = "fixture"\n[model_providers.fixture]\nname = "fixture"\nbase_url = "${address}/v1"\nwire_api = "responses"\nrequires_openai_auth = false\nsupports_websockets = false\n`);
+      args = ["-a", "never", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--json", "Do nothing."];
+    } else {
+      env.CLAUDE_CONFIG_DIR = home;
+      env.ANTHROPIC_BASE_URL = address;
+      env.ANTHROPIC_AUTH_TOKEN = "fixture-token";
+      env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1";
+      args = ["-p", "--strict-mcp-config", "--permission-mode", "dontAsk", "--output-format", "json", "Do nothing."];
+    }
+    const child = spawn(harness, args, { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    const timer = setTimeout(() => child.kill("SIGTERM"), 60000);
+    const status = await new Promise((resolve) => child.on("close", resolve));
+    clearTimeout(timer);
+    assert.equal(status, 0, `${harness}\n${stderr.slice(-2000)}`);
+    assert.equal(requests.length, 1, harness);
+    const text = requests.join("\n");
+    const mismatches = skills.filter(({ description, disable, allowImplicit }) =>
+      text.includes(description) !== (harness === "codex" ? allowImplicit : !disable))
+      .map(({ name }) => name);
+    assert.deepEqual(mismatches, [], harness);
+  }
+});
 
 for (const harness of ["codex", "claude"]) {
   for (const failure of [false, true]) {

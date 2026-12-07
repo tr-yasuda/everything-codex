@@ -77,10 +77,30 @@ subagent の代替は、元の手順が許す範囲で行います。
 
 ## 実行確認と未確認の範囲
 
-- Codex CLI: `0.169.0` のバージョン表示のみ確認。
-  skill の読み込み、agent ごとの実効権限、全手順の実行は未確認。
-- ローカルの Claude Code: 起動に必要なコマンドを見つけられず、バージョン表示の段階で失敗。
-  この環境での skill の読み込み・自動起動・subagent の実行は未確認。
+2026-12-07 に、一時的なプロジェクトと模擬モデルサーバーで skill の読み込みを確認しました。
+実モデルは呼び出していません。
+
+- Codex CLI `0.174.0`: プロジェクトの `.agents/skills/probe-skill/` を読み込む。
+  通常の依頼では description だけが文脈に入る。
+  `$probe-skill` を指定すると本文も入ることを確認した。
+  `agents/openai.yaml` の `allow_implicit_invocation` は、true で description が入り、false で入らない。
+  agent ごとの実効権限、全 skill の一連の実行は未確認。
+- Claude Code `2.1.336`: プロジェクトの `.claude/skills/probe-skill/` で同じ結果を確認。
+  `disable-model-invocation: true` では description が文脈に入らない。
+  同じ設定でも `/probe-skill` を指定すると本文が入る。
+  `claude/settings.json` を読み込ませてもエラーにならない。
+  `claude/agents` の 5 定義も、プロジェクトの `.claude/agents` に置くと文脈へ読み込まれる。
+  `effort` と `tools` は公式の frontmatter 項目に含まれる。
+  subagent の実行や、制限したツール構成での skill の扱いは未確認。
+- 同じ確認を全 20 skill で行い、description の有無が起動設定と全件一致した。
+- 上記の Claude Code の確認は、既定のツール構成で行いました。
+  `--restricted` と `--tools ""` を指定した構成では、プロジェクトの skill が文脈に入りませんでした。
+- Codex `0.174.0` の strict 設定モードで agent 設定を読み込みました。
+  `codex/openai-agents/` と `codex/go-agents/` の 10 個が対象で、未知の項目による失敗はありません。
+  同じモードで `codex/go.config.toml` と `codex/go-models.json` の組み合わせも読み込めました。
+  `codex --profile go --no-daemon debug prompt-input` でも、モデル catalog と developer instructions が読み込まれることを確認した。
+- 親 sandbox の外では、工程検査 hooks の実 CLI テスト 10 件が成功した。
+  Codex `0.174.0` と Claude Code `2.1.336` で確認している。
 - GitHub への投稿・push、本人用の記録の読み書き: この比較のための実行は未実施。
   それらを含む一連の処理は未確認。
 

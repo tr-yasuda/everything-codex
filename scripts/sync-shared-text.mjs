@@ -46,6 +46,12 @@ function validateInvocationSettings(root, readDocument) {
   const entries = readdirSync(new URL("skills/", root), {
     withFileTypes: true,
   });
+  const skillNames = new Set(entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name));
+  for (const name of catalog.matchAll(/^### ([a-z0-9-]+)$/gm)) {
+    if (!skillNames.has(name[1])) {
+      throw new Error(`docs/skills.md: ${name[1]} に対応する skill がありません。`);
+    }
+  }
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const skill = entry.name;
@@ -80,6 +86,12 @@ function validateInvocationSettings(root, readDocument) {
       ?.split(/\n#{1,3} /)[0];
     const documentedMode = skillSection
       ?.match(/^\*\*起動：\*\* (手動|自動)/m)?.[1];
+    if (!skillSection?.includes(`[SKILL.md][${skill}]`)) {
+      throw new Error(`${skill}: docs/skills.md に SKILL.md への参照がありません。`);
+    }
+    if (!new RegExp(`^\\[${skill}\\]:\\s*\\S+`, "m").test(catalog)) {
+      throw new Error(`${skill}: docs/skills.md に参照先の定義がありません。`);
+    }
     const expectedPolicy = !manual;
     const expectedMode = manual ? "手動" : "自動";
     if (policy !== expectedPolicy || documentedMode !== expectedMode) {

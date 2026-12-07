@@ -121,6 +121,10 @@ for (const [name, corrupt] of [
     document.replace(start + text + end, "")],
   ["マーカー重複", (document, { start }) =>
     document.replace(start, start + start)],
+  ["終了マーカー後の開始マーカー重複", (document, { start, end, text }) =>
+    document.replace(start + text + end, start + text + end + "\n" + start)],
+  ["終了マーカーの重複", (document, { start, end, text }) =>
+    document.replace(start + text + end, start + text + end + "\n" + end)],
   ["行末空白付き開始マーカーの重複", (document, { start }) =>
     document.replace(start, start.trimEnd() + " \n古い条件。\n" + start)],
   ["行末タブ付き開始マーカーの重複", (document, { start }) =>
@@ -186,6 +190,31 @@ test("Skill の手動・自動と呼び出し設定・一覧の不一致を検�
 
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /babysit.*起動/);
+  }
+});
+
+test("一覧にだけ残った skill を検出する", (t) => {
+  const root = documentFixture(t);
+  const path = join(root, "docs/skills.md");
+  writeFileSync(path, readFileSync(path, "utf8").replace(
+    "### babysit\n", "### removed-skill\n",
+  ));
+  const result = runSync(root);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /removed-skill/);
+});
+
+test("一覧の SKILL.md への参照や定義の欠落を検出する", (t) => {
+  for (const [name, change, message] of [
+    ["参照", (text) => text.replace("[SKILL.md][babysit]", "SKILL.md"), /babysit.*参照/],
+    ["定義", (text) => text.replace(/^\[babysit\]:.*$/m, ""), /babysit.*定義/],
+  ]) {
+    const root = documentFixture(t);
+    const path = join(root, "docs/skills.md");
+    writeFileSync(path, change(readFileSync(path, "utf8")));
+    const result = runSync(root);
+    assert.equal(result.status, 1, name);
+    assert.match(result.stderr, message, name);
   }
 });
 

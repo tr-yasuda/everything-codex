@@ -117,3 +117,51 @@ test("agent と skill の接続が定義どおりで、参照先が存在する"
     }
   }
 });
+
+test("Codex と Claude の agent 定義が同じ名前と役割説明を持つ", () => {
+  const claude = readClaudeAgents();
+  const codexDirectory = join(root, "codex/openai-agents");
+  const codexFiles = readdirSync(codexDirectory)
+    .filter((name) => name.endsWith(".toml"))
+    .sort();
+  assert.deepEqual(codexFiles, [...claude.keys()].sort().map((name) => `${name}.toml`));
+  for (const [name, agent] of claude) {
+    const text = readFileSync(join(codexDirectory, `${name}.toml`), "utf8");
+    assert.match(text, new RegExp(`^name = "${name}"$`, "m"), name);
+    const description = text.match(/^description = "(.*)"$/m)?.[1];
+    assert.equal(description, agent.description, name);
+  }
+});
+
+test("OpenAI 用と Go 用の agent 定義が同じ名前と役割説明を持つ", () => {
+  const openaiDirectory = join(root, "codex/openai-agents");
+  const goDirectory = join(root, "codex/go-agents");
+  const files = readdirSync(openaiDirectory).filter((name) => name.endsWith(".toml")).sort();
+  assert.deepEqual(readdirSync(goDirectory).sort(), files);
+  const description = (text) => text.match(/^description = "(.*)"$/m)?.[1];
+  for (const file of files) {
+    assert.equal(
+      description(readFileSync(join(goDirectory, file), "utf8")),
+      description(readFileSync(join(openaiDirectory, file), "utf8")),
+      file,
+    );
+  }
+});
+
+test("Go 用 agent の推論量がモデル catalog の対応値にある", () => {
+  const catalog = JSON.parse(readFileSync(join(root, "codex/go-models.json"), "utf8"));
+  const supported = new Map(catalog.models.map((model) => [
+    model.slug,
+    new Set(model.supported_reasoning_levels.map((level) => level.effort)),
+  ]));
+  const files = [
+    "codex/go.config.toml",
+    ...readdirSync(join(root, "codex/go-agents")).map((name) => `codex/go-agents/${name}`),
+  ];
+  for (const file of files) {
+    const text = readFileSync(join(root, file), "utf8");
+    const model = text.match(/^model = "(.*)"$/m)?.[1];
+    const effort = text.match(/^model_reasoning_effort = "(.*)"$/m)?.[1];
+    if (effort !== undefined) assert.ok(supported.get(model)?.has(effort), `${file}: ${model} ${effort}`);
+  }
+});

@@ -27,23 +27,5 @@ jobs:
       - name: Install dependencies
         run: pnpm install
 
-      - name: lint markdown
-        run: pnpm lint:md
-
-      - name: lint spell
-        run: pnpm lint:spell
-
-      - name: lint text
-        run: pnpm lint:text
-
-      - name: test claude agents
-        run: pnpm test:claude-agents
-
-      - name: test skill spec
-        run: pnpm test:skill-spec
-
-      - name: test shared text
-        run: pnpm test:shared-text
-
-      - name: test workflow hooks
-        run: pnpm test:hooks
+      - name: verify
+        run: pnpm verify

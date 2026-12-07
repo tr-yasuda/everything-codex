@@ -1,14 +1,16 @@
 {
   "name": "everything-codex",
   "version": "1.0.0",
-  "main": "index.js",
+  "private": true,
   "scripts": {
+    "verify": "pnpm lint:md && pnpm lint:spell && pnpm lint:text && pnpm test:claude-agents && pnpm test:skill-spec && pnpm test:shared-text && pnpm test:links && pnpm test:hooks",
     "test:hooks": "node --test hooks/*.test.mjs",
     "test:hooks:cli": "EC_TEST_REAL_CLI=1 node --test hooks/cli.test.mjs",
     "test:claude-agents":
       "node --test scripts/claude-agents.test.mjs",
     "test:skill-spec": "node --test scripts/skill-spec.test.mjs",
     "test:shared-text": "node --test scripts/shared-text.test.mjs",
+    "test:links": "node --test scripts/links.test.mjs",
     "sync:shared-text": "node scripts/sync-shared-text.mjs --write",
     "lint:md": "markdownlint-cli2 \"**/*.md\"",
     "lint:md:fix": "markdownlint-cli2 --fix \"**/*.md\"",

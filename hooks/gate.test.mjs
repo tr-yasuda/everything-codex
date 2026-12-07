@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -17,7 +17,7 @@ function fixture(t, verdict, extraEnv = {}) {
   assert.equal(spawnSync("git", ["init", "-q", directory]).status, 0);
   const reviewer = join(directory, "reviewer.mjs");
   const evaluate = typeof verdict === "function" ? verdict.toString() : `() => (${JSON.stringify(verdict)})`;
-  writeFileSync(reviewer, `import { readFileSync } from "node:fs";
+  writeFileSync(reviewer, `import { chmodSync, readFileSync, writeFileSync } from "node:fs";
     let input = ""; process.stdin.setEncoding("utf8");
     process.stdin.on("data", chunk => input += chunk);
     process.stdin.on("end", () => console.log(JSON.stringify((${evaluate})(JSON.parse(input)))));`);
@@ -78,6 +78,27 @@ test("同時に起動した検査が保持するロックを解除しない", (t
   const output = client.send({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "ls" } });
   assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
   assert.ok(existsSync(lock), "他の検査が保持するロックを残す");
+});
+
+test("本人所有でない、または権限の緩い保存先へ記録しない", (t) => {
+  const client = fixture(t, { allow: true, reason: "read", required_skills: [], evidence_ids: [] });
+  chmodSync(client.stateDirectory, 0o777);
+  const output = client.send({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "edit", tool_input: { command: "ls" } });
+  assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
+  assert.match(output.hookSpecificOutput.permissionDecisionReason, /保存先/);
+  assert.deepEqual(readdirSync(client.stateDirectory), []);
+});
+
+test("以前の形式の履歴でも skill の配信を続けられる", (t) => {
+  const client = fixture(t, { allow: true, reason: "read", required_skills: ["tdd"], evidence_ids: [] });
+  const key = createHash("sha256").update(JSON.stringify(["codex", "session"])).digest("hex");
+  writeFileSync(join(client.stateDirectory, `${key}.json`), JSON.stringify({ contexts: { main: {} } }));
+  const output = client.send({
+    hook_event_name: "PreToolUse", tool_name: "Write", tool_use_id: "edit",
+    tool_input: { file_path: join(client.directory, "new.mjs"), content: "x" },
+  });
+  assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
+  assert.match(output.hookSpecificOutput.permissionDecisionReason, /skill 本文/);
 });
 
 test("実行した証拠のない検証済み申告は承認に使えない", (t) => {
@@ -242,6 +263,14 @@ test("Codex の終了時には未対応フィールドを使わず skill 本文�
   assert.match(content, /credentials などの秘密情報/);
 });
 
+test("Claude の終了時は skill 本文を一度に渡す", (t) => {
+  const client = fixture(t, { allow: false, reason: "未検証です。", required_skills: ["prove-it"], evidence_ids: [] });
+  const output = client.send({ hook_event_name: "Stop" }, "claude");
+  assert.equal(output.decision, "block");
+  assert.match(output.reason, /必要な skill 本文を渡しました/);
+  assert.match(output.hookSpecificOutput?.additionalContext ?? "", /# Prove It/);
+});
+
 test("長い依頼の索引が省略されても履歴から末尾の制約を確認できる", (t) => {
   const client = fixture(t, ({ state, history_file }) => ({
     allow: state.history_incomplete && state.requests.at(-1).prompt.length === 2000
@@ -281,10 +310,55 @@ test("同じ不足で終了を繰り返しても本体が未完了を報告す�
     last_assistant_message: "未完了: 必要な調査・検証を確認できず、工程検査を通過していません。" }), {});
 });
 
+test("理由が変わっても同じ状態で6回目の終了は未完了報告を要求する", (t) => {
+  const client = fixture(t, ({ event }) => ({
+    allow: false, reason: `未検証: ${event.last_assistant_message}`, required_skills: [], evidence_ids: [],
+  }));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const output = client.send({ hook_event_name: "Stop", stop_hook_active: true, last_assistant_message: `attempt ${attempt}` });
+    assert.equal(output.decision, "block");
+    assert.doesNotMatch(output.reason, /未完了:/);
+  }
+  const output = client.send({ hook_event_name: "Stop", stop_hook_active: true, last_assistant_message: "attempt 5" });
+  assert.match(output.reason, /未完了:/);
+});
+
+test("配信済み skill は依頼の送信では忘れず、session の開始では分ける", (t) => {
+  const client = fixture(t, { allow: true, reason: "ok", required_skills: ["tdd"], evidence_ids: [] });
+  const edit = (id) => ({
+    hook_event_name: "PreToolUse", tool_name: "Write", tool_use_id: id,
+    tool_input: { file_path: join(client.directory, `${id}.mjs`), content: "x" },
+  });
+  assert.match(client.send(edit("a")).hookSpecificOutput.permissionDecisionReason, /skill 本文/);
+  assert.deepEqual(client.send(edit("b")), {});
+  client.send({ hook_event_name: "UserPromptSubmit", prompt: "続けて" });
+  assert.deepEqual(client.send(edit("c")), {});
+  client.send({ hook_event_name: "SessionStart", source: "clear" });
+  assert.match(client.send(edit("d")).hookSpecificOutput.permissionDecisionReason, /skill 本文/);
+});
+
 test("入力が壊れていても非ブロックのクラッシュとして通さない", () => {
   const result = spawnSync(process.execPath, [gate, "codex"], { input: "not-json", encoding: "utf8" });
   assert.equal(result.status, 2);
   assert.match(result.stderr, /工程検査/);
+});
+
+test("イベントの型が想定外でもクラッシュせず拒否する", (t) => {
+  const client = fixture(t, { allow: true, reason: "ok", required_skills: [], evidence_ids: [] });
+  const output = client.send({
+    hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "typed",
+    agent_id: 7, tool_input: "raw string",
+  });
+  assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
+  assert.match(output.hookSpecificOutput.permissionDecisionReason, /検査に失敗しました/);
+});
+
+test("検査方針の応答項目が schema と一致する", () => {
+  const policy = readFileSync(fileURLToPath(new URL("review-policy.md", import.meta.url)), "utf8");
+  const fields = [...policy.split("## 応答")[1].matchAll(/^- `([a-z_]+)`:/gm)]
+    .map((match) => match[1]).sort();
+  const schema = JSON.parse(readFileSync(fileURLToPath(new URL("verdict.schema.json", import.meta.url)), "utf8"));
+  assert.deepEqual(fields, Object.keys(schema.properties).sort());
 });
 
 test("検査中のツール完了を失わず、次の検査へ渡す", (t) => {
@@ -385,13 +459,17 @@ test("既知の認証値と同じ名前でも検査応答の固定フィール�
   assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
 });
 
-test("認証値を伏せたキーが同じ名前になっても両方の観測値を保持する", (t) => {
+test("認証値を伏せたキーが同じ名前になっても複数の観測値を保持する", (t) => {
   const client = fixture(t, ({ state }) => ({
     allow: [state.events[0].input, state.events[0].result].every((text) =>
-      JSON.stringify(Object.values(JSON.parse(text)).map((value) => value.validated)) === "[false,true]"),
-    reason: "失敗と成功の両方が残っています。", required_skills: [], evidence_ids: [],
+      JSON.stringify(Object.values(JSON.parse(text)).map((value) => value.validated)) === "[false,true,false]"),
+    reason: "複数の観測値が残っています。", required_skills: [], evidence_ids: [],
   }));
-  const values = { "Bearer +firstKey/opaque==": { validated: false }, "Bearer +secondKey/opaque==": { validated: true } };
+  const values = {
+    "Bearer +firstKey/opaque==": { validated: false },
+    "Bearer +secondKey/opaque==": { validated: true },
+    "Bearer +thirdKey/opaque==": { validated: false },
+  };
   client.send({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "both", tool_input: values, tool_response: values });
   assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
 });
@@ -405,6 +483,30 @@ test("既存コードの編集は検査担当が許可しても根拠の引用�
   });
   assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
   assert.match(output.hookSpecificOutput.permissionDecisionReason, /証拠/);
+});
+
+test("apply_patch での既存コード編集も根拠の引用なしでは通さない", (t) => {
+  const client = fixture(t, { allow: true, reason: "調査済みです。", required_skills: [], evidence_ids: [] });
+  writeFileSync(join(client.directory, "existing.mjs"), "export const value = 1;\n");
+  const output = client.send({
+    hook_event_name: "PreToolUse", tool_name: "apply_patch", tool_use_id: "patch-1",
+    tool_input: { command: "*** Begin Patch\n*** Update File: existing.mjs\n@@\n-export const value = 1;\n+export const value = 2;\n*** End Patch" },
+  });
+  assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
+  assert.match(output.hookSpecificOutput.permissionDecisionReason, /証拠/);
+});
+
+test("検査中に作業ツリーが変わった結果は通さない", (t) => {
+  const client = fixture(t, () => {
+    writeFileSync("changed-during-review.txt", "changed");
+    return { allow: true, reason: "問題ありません。", required_skills: [], evidence_ids: [] };
+  });
+  const output = client.send({
+    hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "review-1",
+    tool_input: { command: "node --test" },
+  });
+  assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
+  assert.match(output.hookSpecificOutput.permissionDecisionReason, /検査中にファイルが変わりました/);
 });
 
 test("実行開始から終了までに対象コードが変わった結果を区別する", (t) => {
@@ -480,6 +582,17 @@ test("検査障害を記録していない本体の障害宣言で終了検査�
   assert.equal(output.decision, "block");
 });
 
+test("検査障害の記録を保存できなくても終了は拒否する", (t) => {
+  const client = fixture(t, ({ history_file }) => {
+    chmodSync(dirname(history_file), 0o500);
+    throw new Error("review failed");
+  });
+  const output = client.send({ hook_event_name: "Stop", last_assistant_message: "完了しました。" });
+  chmodSync(client.stateDirectory, 0o700);
+  assert.equal(output.decision, "block");
+  assert.match(output.reason, /未完了/);
+});
+
 test("障害の報告を要求した担当だけが指定文で終了できる", (t) => {
   const client = fixture(t, () => { throw new Error("offline"); });
   assert.equal(client.send({ hook_event_name: "Stop" }).decision, "block");
@@ -487,6 +600,67 @@ test("障害の報告を要求した担当だけが指定文で終了できる",
   assert.equal(client.send({ hook_event_name: "Stop", agent_id: "other", stop_hook_active: true,
     last_assistant_message: report }).decision, "block");
   assert.deepEqual(client.send({ hook_event_name: "Stop", stop_hook_active: true, last_assistant_message: report }), {});
+});
+
+test("直近32件を超える履歴は索引を絞り、履歴に残す", (t) => {
+  const client = fixture(t, ({ state }) => ({
+    allow: state.events.length === 32 && state.history_incomplete === true,
+    reason: "索引と履歴の長さを確認しました。", required_skills: [], evidence_ids: [],
+  }));
+  for (let index = 0; index < 33; index++) {
+    client.send({
+      hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: `read-${index}`,
+      tool_input: { file_path: `f-${index}.md` }, tool_response: "read",
+    });
+  }
+  assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
+});
+
+test("切り捨てたツール出力を完全な証拠として渡さない", (t) => {
+  const client = fixture(t, ({ state, history_file }) => {
+    const stored = JSON.parse(readFileSync(history_file, "utf8")).events[0].result;
+    return {
+      allow: state.events[0].details_in_history === true
+        && stored.endsWith("[TRUNCATED: evidence incomplete]"),
+      reason: "出力が切り捨てられています。", required_skills: [], evidence_ids: [],
+    };
+  });
+  client.send({
+    hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "big",
+    tool_input: { file_path: "big.md" }, tool_response: "a".repeat(16001),
+  });
+  assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
+});
+
+test("64件を超える変更は索引を絞り、省略を明示する", (t) => {
+  const client = fixture(t, ({ state }) => ({
+    allow: state.events[0].changes_since.length === 64
+      && state.events[0].changes_since_incomplete === true,
+    reason: "変更一覧の省略を確認しました。", required_skills: [], evidence_ids: [],
+  }));
+  client.send({
+    hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "read",
+    tool_input: { file_path: "x.md" }, tool_response: "read",
+  });
+  for (let index = 0; index < 65; index++) writeFileSync(join(client.directory, `changed-${index}.mjs`), "x");
+  assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
+});
+
+test("索引で省いた入力は詳細が履歴にあると示す", (t) => {
+  const client = fixture(t, ({ state, history_file }) => {
+    const stored = JSON.parse(readFileSync(history_file, "utf8")).events[0];
+    return {
+      allow: state.events[0].input.length === 1000
+        && state.events[0].details_in_history === true
+        && JSON.parse(stored.input).command.length === 987,
+      reason: "入力の省略を確認しました。", required_skills: [], evidence_ids: [],
+    };
+  });
+  client.send({
+    hook_event_name: "PostToolUse", tool_name: "Bash", tool_use_id: "big-input",
+    tool_input: { command: "a".repeat(987) }, tool_response: "ok",
+  });
+  assert.deepEqual(client.send({ hook_event_name: "Stop" }), {});
 });
 
 test("検査担当が復旧しても発行済みの未完了報告を省略しない", (t) => {

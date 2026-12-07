@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,11 +8,27 @@ if (!["codex", "claude"].includes(harness) || !destination) {
   process.exit(1);
 }
 const path = resolve(destination);
-if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+const existing = lstatSync(path, { throwIfNoEntry: false });
+if (existing?.isSymbolicLink()) {
   process.stderr.write("設定はリンクで管理されています。別の JSON へ生成し、設定の正本に反映してください。\n");
   process.exit(1);
 }
-const settings = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+if (existing?.isDirectory()) {
+  process.stderr.write(`${path}: 設定ファイルではなくディレクトリが指定されています。\n`);
+  process.exit(1);
+}
+let settings = {};
+if (existsSync(path)) {
+  try {
+    settings = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    settings = null;
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    process.stderr.write(`${path}: 設定 JSON を読み取れません。内容を確認してください。\n`);
+    process.exit(1);
+  }
+}
 const script = fileURLToPath(new URL("gate.mjs", import.meta.url));
 const quoted = `'${script.replaceAll("'", "'\"'\"'")}'`;
 const command = `node ${quoted} ${harness}`;
@@ -29,8 +45,14 @@ for (const event of events) {
   }
   groups.push({ hooks: [hook] });
 }
-mkdirSync(dirname(path), { recursive: true });
 const temporary = `${path}.${process.pid}`;
-writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 });
-renameSync(temporary, path);
+try {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 });
+  renameSync(temporary, path);
+} catch {
+  rmSync(temporary, { force: true });
+  process.stderr.write(`${path}: 設定を書き込めませんでした。\n`);
+  process.exit(1);
+}
 process.stdout.write("工程検査 hooks を追加しました。\n");

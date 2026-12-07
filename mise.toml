@@ -7,6 +7,9 @@ idiomatic_version_file_enable_tools = ["pnpm"]
 [tasks.setup]
 run = "pnpm install --frozen-lockfile"
 
+[tasks.verify]
+run = "pnpm verify"
+
 [tasks."lint:md"]
 run = "pnpm lint:md"
 
@@ -24,6 +27,9 @@ run = "pnpm test:skill-spec"
 
 [tasks."test:shared-text"]
 run = "pnpm test:shared-text"
+
+[tasks."test:links"]
+run = "pnpm test:links"
 
 [tasks."test:hooks"]
 run = "pnpm test:hooks"

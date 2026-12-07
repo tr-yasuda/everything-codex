@@ -19,7 +19,7 @@ skill の導入と最初の使い方は、[README](README.md#使い始める) �
 | `claude/settings.json` | Claude Code 用の推奨設定 |
 | `claude/agents/` | Claude Code 用の subagent 定義 |
 | `hooks/` | Codex・Claude Code 共通の工程検査、導入コマンド、実行テスト |
-| `scripts/` | 共通の条件説明と Claude 用 subagent の検証・同期スクリプト |
+| `scripts/` | 共通の条件説明、文書リンク、Claude 用 subagent の検証・同期スクリプト |
 | `flake.nix`、`flake.lock` | Nix の devShell と固定した nixpkgs |
 | `AGENTS.md` | このリポジトリでの作業規約 |
 | `codex/AGENTS.md` | 利用者が個人用ルールへ取り込む共通ルールの正本 |
@@ -137,6 +137,9 @@ OpenCode Go 用の選択基準は [`codex/go.config.toml`](codex/go.config.toml)
 次のいずれかの方法でセットアップし、lint とテストを実行します。
 検証項目の正本は `package.json` の scripts です。
 `mise.toml` のタスクは同じ scripts を呼び出します。CI も同じ pnpm scripts を使います。
+全項目をまとめて実行する場合は `pnpm verify`（mise では `mise run verify`）を使います。
+両方の CLI がある環境では、`pnpm test:hooks:cli` で hooks と実 CLI の接続も確認できます。
+詳しくは [工程検査 hooks](docs/workflow-hooks.md#検証する) を参照してください。
 
 ### mise を使う場合
 
@@ -154,6 +157,7 @@ mise run lint:text   # 日本語の文章
 mise run test:claude-agents # Claude 用 subagent と skill の接続
 mise run test:skill-spec # skill の frontmatter と長さ
 mise run test:shared-text # 共通の条件説明・定義、起動設定、skill 間の参照先
+mise run test:links # 文書内の相対リンクとアンカー
 mise run test:hooks # 工程検査 hooks の契約と導入
 ```
 
@@ -170,6 +174,7 @@ pnpm lint:text
 pnpm test:claude-agents
 pnpm test:skill-spec
 pnpm test:shared-text
+pnpm test:links
 pnpm test:hooks
 ```
 
@@ -190,6 +195,7 @@ pnpm lint:text
 pnpm test:claude-agents
 pnpm test:skill-spec
 pnpm test:shared-text
+pnpm test:links
 pnpm test:hooks
 ```
 
