@@ -1,7 +1,7 @@
 interface:
   display_name: "babysit"
-  short_description: "変更を Draft PR にして、マージされるまで CI・競合・レビュー対応を続ける"
-  default_prompt: "$babysit を使って現在の変更から Draft PR を作成または更新し、CI・merge conflict・レビュー指摘へ対応しながら、PR がマージされるまで監視してください。"
+  short_description: "変更を Draft PR にして、mergeされるまで CI・競合・レビュー対応を続ける"
+  default_prompt: "$babysit を使って現在の変更から Draft PR を作成または更新し、CI・merge conflict・レビュー指摘へ対応しながら、PR がmergeされるまで監視してください。"
 
 policy:
   allow_implicit_invocation: false

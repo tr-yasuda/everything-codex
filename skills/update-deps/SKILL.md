@@ -18,7 +18,7 @@ disable-model-invocation: true
    複数の依存関係を更新するときは、公式情報の調査だけ読み取り専用の subagent に並列化してよい。
    manifest・lockfile の更新、追従修正、検証は1人が直列に行う。
 4. Repository の標準的な方法で更新し、manifest と lockfile の整合性を保つ。
-5. Breaking change や runtime 要件の変更があっても、必要なコード、設定、テストを追従修正する。
+5. Breaking change や runtime 要件の変更があっても、必要なコード、設定、testを追従修正する。
 6. 関連する test、型チェック、lint、build を実行する。
 7. 更新前後の version、追従修正、検証結果、残った制約を報告する。
    目標の version に到達できなかった場合は、その理由も報告する。

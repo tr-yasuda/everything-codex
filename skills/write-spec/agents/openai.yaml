@@ -1,7 +1,7 @@
 interface:
   display_name: "write-spec"
-  short_description: "全体像と必要な論点を共有し、理解して説明できる仕様書を作成・更新する"
-  default_prompt: "$write-spec を使い、全体像と判断が必要な論点を共有しながら、私が理解して他のメンバーに説明できる仕様書を作成または更新してください。軽微な修正はまとめて進めてください。"
+  short_description: "全体像と必要な論点を共有し、理解して説明できる仕様を作成・更新する"
+  default_prompt: "$write-spec を使い、全体像と判断が必要な論点を共有しながら、私が理解して他のメンバーに説明できる仕様を作成または更新してください。軽微な修正はまとめて進めてください。"
 
 policy:
   allow_implicit_invocation: false

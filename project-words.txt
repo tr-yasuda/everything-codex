@@ -5,6 +5,8 @@ toplevel
 yeet
 pinact
 textlint
+tiktoken
+subword
 pyproject
 pytest
 PyYAML
