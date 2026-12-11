@@ -26,8 +26,8 @@
   },
   "devDependencies": {
     "@textlint-ja/textlint-rule-preset-ai-writing": "^1.7.2",
-    "cspell": "^10.6.0",
-    "js-yaml": "^5.5.0",
+    "cspell": "^10.7.0",
+    "js-yaml": "^5.5.1",
     "markdownlint-cli2": "^0.24.2",
     "textlint": "^16.1.4",
     "textlint-rule-preset-ja-technical-writing": "^12.1.0",
